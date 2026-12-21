@@ -189,7 +189,7 @@ export function createUI(app) {
     $('#mailForm').hidden = lobby;
     if (lobby) { mailNote.textContent = 'Santa mail opens after the host draws names. Then you can send anonymous notes to your giftee, and read what your own Secret Santa sends you.'; mailList.replaceChildren(); return; }
     mailNote.textContent = box === 'giftee'
-      ? `Write to ${g ? g.name : 'your giftee'}. They will see it signed “your Secret Santa”, never your name.`
+      ? 'Write to your giftee (tap 🎁 My giftee at the top to see who). They see it signed “your Secret Santa”, never your name.'
       : 'Notes from your Secret Santa. You can write back without knowing who they are.';
     $('#mailInput').placeholder = box === 'giftee' ? `Ask ${g ? g.name : 'them'} something sneaky…` : 'Write back to your Santa…';
     const list = S.mail[box] || [];
@@ -209,14 +209,44 @@ export function createUI(app) {
 
   // ───────── modal sheets ─────────
   const modal = $('#modal'), sheet = $('#sheet');
-  let modalKind = null, modalId = null, modalRefresh = null;
-  function openModal(kind, build, id = null) {
-    modalKind = kind; modalId = id; modalRefresh = build;
-    sheet.replaceChildren(...[].concat(build()));
+  let modalKind = null, modalId = null, modalRefresh = null, modalOnClose = null;
+  function openModal(kind, build, id = null, onClose = null) {
+    const prev = modalOnClose; modalOnClose = null; prev && prev();
+    modalKind = kind; modalId = id; modalRefresh = build; modalOnClose = onClose;
+    sheet.replaceChildren(...parts(build()));
     modal.classList.remove('hidden');
   }
-  function refreshModal(kind) { if (modalKind === kind && modalRefresh) sheet.replaceChildren(...[].concat(modalRefresh())); }
-  function closeModal() { if (!modalKind) return; modal.classList.add('hidden'); modalKind = modalId = modalRefresh = null; }
+  function refreshModal(kind) { if (modalKind === kind && modalRefresh) sheet.replaceChildren(...parts(modalRefresh())); }
+  // skip empty slots (an optional line that isn't there) instead of printing "null"
+  function parts(x) { return [].concat(x).flat(Infinity).filter(k => k !== null && k !== undefined && k !== false); }
+  function closeModal() {
+    if (!modalKind) return;
+    modal.classList.add('hidden'); modalKind = modalId = modalRefresh = null;
+    const done = modalOnClose; modalOnClose = null; done && done();
+  }
+
+  // ───────── pop-ups: "are you sure?" and your Secret Santa gift tag ─────────
+  function ask({ kicker = 'are you sure?', title, text, yes, no = 'Cancel', onYes }) {
+    openModal('ask', () => [el('span', { class: 'kicker', text: kicker }), el('h2', { text: title }), text ? el('p', { class: 'ask-text', text }) : null,
+      el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: no, onclick: closeModal }),
+        el('button', { type: 'button', class: 'primary', text: yes, onclick: () => { closeModal(); onYes(); } }))]);
+  }
+  function giftTag({ giftee, redrawn = false, onClose = null }) {
+    const r = S.room, m = S.members.get(giftee.slot), wish = (m?.wish || '').trim();
+    const short = wish.length > 140 ? wish.slice(0, 137) + '…' : wish;
+    openModal('tag', () => [el('div', { class: 'tag-pop' },
+      el('span', { class: 'kicker', text: redrawn ? 'names drawn again' : 'the names are drawn' }),
+      el('div', { class: 'tag-emoji', text: '🎅' }),
+      el('p', { class: 'tag-lead', text: 'You are the Secret Santa for' }),
+      el('div', { class: 'tag-card' }, dot(m), el('b', { text: giftee.name })),
+      el('div', { class: 'facts' }, r.budget ? el('span', {}, '🎁 budget ', el('b', { text: r.budget })) : null,
+        r.exchangeAt ? el('span', {}, '📅 gifts on ', el('b', { text: app.dateText(r.exchangeAt) })) : null),
+      el('p', { class: 'tag-wish', text: short ? `Their wishlist: “${short}”` : `${giftee.name} hasn't written a wishlist yet. Check their stocking 🧦 later.` }),
+      el('p', { class: 'small', text: 'Shh! Only you can see this. Leave them sneaky hints signed “your Secret Santa”.' }),
+      el('div', { class: 'row center' },
+        el('button', { type: 'button', class: 'ghost', text: 'Read their wishlist 🧦', onclick: () => { closeModal(); openStockings(giftee.slot); } }),
+        el('button', { type: 'button', class: 'primary', text: 'My lips are sealed 🤫', onclick: closeModal })))], null, onClose);
+  }
   modal.addEventListener('pointerdown', (e) => { if (e.target === modal) closeModal(); });
   const closeX = () => el('button', { class: 'x', type: 'button', 'aria-label': 'Close', text: '✕', onclick: closeModal });
 
@@ -245,15 +275,26 @@ export function createUI(app) {
     const out = [closeX(), el('span', { class: 'kicker', text: `hosted by ${r.host}` }), el('h2', { text: r.title }), facts,
       el('div', { class: 'invite' }, el('input', { readonly: true, value: link, onfocus: (e) => e.target.select() }), el('button', { type: 'button', text: 'Copy', onclick: copy }), el('button', { type: 'button', class: 'green', text: 'Share', onclick: share })),
       el('h3', { text: `People (${S.members.size}/10)` }), el('ul', { class: 'people' }, people)];
+    if (!me.admin) {
+      // guests only see what the host can do, so nobody hunts for a Draw button they don't have
+      const msg = lobby ? `Only ${r.host} (the host) can draw names. When everyone is in, ask them to press Draw on their phone or laptop.`
+        : r.phase === 'drawn' ? `Names are drawn. ${r.revealAt ? `The reveal happens at ${app.dateText(r.revealAt)}, or when ${r.host} presses Reveal.` : `${r.host} (the host) starts the reveal when it's gift time.`}`
+        : 'Everyone has been revealed. Merry Christmas! 🎄';
+      out.push(el('p', { class: 'small host-note', text: msg }));
+    }
     if (me.admin) {
       const n = S.members.size, box2 = el('div', { class: 'host-box' }, el('h3', { text: 'Host controls' }));
       if (lobby) box2.append(el('p', { class: 'small', text: n < 3 ? `You need at least 3 people to draw names (now ${n}). Share the invite link!` : 'When everyone is in, draw names. Each person secretly gets one giftee. You play too, and you won\'t see the list either.' }),
-        n >= 3 ? confirmBtn(`Draw names for ${n} people`, 'Tap again: nobody new can join after this', () => { app.send({ t: 'draw' }); closeModal(); }, 'primary') : el('button', { class: 'primary', disabled: true, text: 'Draw names' }));
+        n >= 3 ? el('button', { type: 'button', class: 'primary', text: `🎅 Draw names for ${n} people`, onclick: () => ask({ title: `Draw names for ${n} people?`,
+          text: `Everyone, you included, secretly gets one person to buy a gift for, and sees it in a pop-up. Nobody new can join after this.`, yes: 'Yes, draw names!', onYes: () => app.send({ t: 'draw' }) }) })
+          : el('button', { class: 'primary', disabled: true, text: 'Draw names' }));
       if (r.phase === 'drawn') box2.append(el('p', { class: 'small', text: r.revealAt ? `The reveal happens by itself at ${app.dateText(r.revealAt)}, or press the button.` : 'When gifts are exchanged, press reveal: everyone watches who had whom.' }),
-        el('div', { class: 'row' }, confirmBtn('Reveal everyone now 🎉', 'Tap again to reveal', () => { app.send({ t: 'reveal' }); closeModal(); }, 'primary'),
-          confirmBtn('Redraw names', 'Tap again: everyone gets a new giftee', () => app.send({ t: 'undraw' }), 'ghost')),
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: 'Reveal everyone now 🎉', onclick: () => ask({ title: 'Reveal everyone now?',
+            text: 'Everyone sees who was whose Secret Santa. Do this when the gifts have been given.', yes: 'Yes, reveal! 🎉', onYes: () => app.send({ t: 'reveal' }) }) }),
+          el('button', { type: 'button', class: 'ghost', text: 'Redraw names', onclick: () => ask({ title: 'Redraw names?',
+            text: 'Everyone loses their giftee and the house opens again, so people can join or be removed. Then you draw again.', yes: 'Yes, redraw', onYes: () => app.send({ t: 'undraw' }) }) })),
         el('p', { class: 'small', text: 'Redraw takes the house back to the waiting stage, so people can join or be removed. Then draw again.' }));
-      if (r.phase === 'revealed') box2.append(el('p', { class: 'small', text: 'Everyone has seen the reveal. Want another round with the same people?' }), confirmBtn('Start a new round', 'Tap again to go back to drawing', () => app.send({ t: 'undraw' }), 'ghost'));
+      if (r.phase === 'revealed') box2.append(el('p', { class: 'small', text: 'Everyone has seen the reveal. Want another round with the same people?' }), el('button', { type: 'button', class: 'ghost', text: 'Start a new round', onclick: () => ask({ title: 'Start a new round?', text: 'The house goes back to waiting, then you draw names again.', yes: 'Yes, new round', onYes: () => app.send({ t: 'undraw' }) }) }));
       const ti = el('input', { value: r.title, maxlength: 40 }), bu = el('input', { value: r.budget || '', maxlength: 30, placeholder: 'e.g. ₹500' });
       const ex = el('input', { type: 'date', value: r.exchangeAt ? r.exchangeAt.slice(0, 10) : '' }), rv = el('input', { type: 'datetime-local', value: r.revealAt || '' });
       box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }); app.toast('Saved'); } },
@@ -328,8 +369,7 @@ export function createUI(app) {
       const acts = [];
       if (task && cur.status === 'open' && forMe && !cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: 'I did it ✔', onclick: () => app.send({ t: 'dropDone', id: cur.id }) }));
       if (task && cur.status === 'done' && cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: `Yes, ${cur.doer} did it ⭐`, onclick: () => app.send({ t: 'dropOk', id: cur.id }) }), el('button', { type: 'button', class: 'ghost', text: 'Not yet', onclick: () => app.send({ t: 'dropNo', id: cur.id }) }));
-      if (cur.mine || S.me.admin) acts.push(confirmBtn('Remove', 'Tap again to remove', () => { app.send({ t: 'dropDel', id: cur.id }); closeModal(); }, 'ghost'));
-      if (cur.santa && !cur.mine && S.room.phase !== 'lobby') acts.push(el('button', { type: 'button', class: 'ghost', text: 'Reply to my Santa', onclick: () => { closeModal(); openDrawer('mail'); box = 'santa'; renderMail(); } }));
+      if (cur.mine) acts.push(confirmBtn('Remove', 'Tap again to remove', () => { app.send({ t: 'dropDel', id: cur.id }); closeModal(); }, 'ghost'));
       return [closeX(), el('span', { class: 'kicker', text: `${cur.kind}${cur.private ? ' · just for ' + to : ' for ' + to}` }), el('h2', { text: `From ${from}` }),
         el('p', { class: 'droptext', text: cur.text }), status ? el('p', { class: 'small status ' + cur.status, text: status }) : null,
         el('div', { class: 'row end' }, acts)];
@@ -345,7 +385,7 @@ export function createUI(app) {
   $('#houseBtn').onclick = () => (modalKind === 'house' ? closeModal() : openHouse());
   $('#stockBtn').onclick = () => (modalKind === 'stockings' ? closeModal() : openStockings());
   $('#dropBtn').onclick = () => { if (app.isPlacing()) { app.cancelDrop(); app.toast('Cancelled'); } else app.beginDrop(); };
-  $('#gifteeChip').onclick = () => S.giftee && openStockings(S.giftee.slot);
+  $('#gifteeChip').onclick = () => { if (!S.giftee) return; if (S.room?.phase === 'revealed') openStockings(S.giftee.slot); else giftTag({ giftee: S.giftee }); };
 
   function renderMembers() { refreshModal('house'); if (modalKind === 'stockings') refreshModal('stockings'); }
   function renderRoom() { refreshModal('house'); if (tab === 'mail') renderMail(); badges(); }
@@ -354,7 +394,7 @@ export function createUI(app) {
     gate, hideGate, creator,
     openDrawer, closeDrawer, toggleDrawer, drawerOpen, drawerTab: () => tab,
     setChat, addChat, setMail, addMail,
-    openHouse, openStockings, wishChanged, dropForm, dropView, dropChanged,
+    openHouse, openStockings, wishChanged, dropForm, dropView, dropChanged, giftTag, ask,
     renderMembers, renderRoom,
     modalOpen: () => !!modalKind || !creatorEl.classList.contains('hidden') || !gateEl.classList.contains('hidden'),
     closeTop: () => { if (modalKind) { closeModal(); return true; } if (drawerOpen()) { closeDrawer(); return true; } if (!creatorEl.classList.contains('hidden') && cCanCancel) { closeCreator(false); return true; } return false; },

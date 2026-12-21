@@ -1,6 +1,6 @@
-// Sessions (signed cookie, 1 day), Google ID-token check, guest PIN hashing. WebCrypto only, no packages.
+// Sessions (signed cookie, 20 days), Google ID-token check, guest PIN hashing. WebCrypto only, no packages.
 const enc = new TextEncoder(), dec = new TextDecoder();
-export const DAY = 86400;
+export const SESSION_TTL = 20 * 86400; // 20 days, in seconds
 
 export const b64u = (buf) => {
   const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -23,7 +23,7 @@ function hmacKey(secret) {
 
 // session = { sub, name, pic, kind: 'google' | 'dev' | 'guest', room? }
 export async function signSession(env, data) {
-  const payload = b64u(enc.encode(JSON.stringify({ ...data, exp: Math.floor(Date.now() / 1000) + DAY })));
+  const payload = b64u(enc.encode(JSON.stringify({ ...data, exp: Math.floor(Date.now() / 1000) + SESSION_TTL })));
   const sig = await crypto.subtle.sign('HMAC', await hmacKey(env.SESSION_SECRET), enc.encode(payload));
   return `${payload}.${b64u(sig)}`;
 }
@@ -40,7 +40,7 @@ export async function readSession(env, req) {
   } catch { return null; }
 }
 
-export const sessionCookie = (token, secure) => `ss=${token}; Path=/; Max-Age=${DAY}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+export const sessionCookie = (token, secure) => `ss=${token}; Path=/; Max-Age=${SESSION_TTL}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 export const clearCookie = (secure) => `ss=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 
 // ───────── Google Identity Services ID token (RS256 JWT) ─────────

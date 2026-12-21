@@ -27,7 +27,6 @@ window.SANTA = {
     { id: 'window', say: 'It\'s snowing!', title: 'A white Christmas', text: 'Snow outside, friends inside. That is the whole recipe.' },
     { id: 'sofa', say: 'Best seat in the house.', title: 'Movie night', text: 'Home Alone, Elf, or The Grinch? Settle it in the chat.' },
     { id: 'table', say: 'A note in the books…', title: 'Cookies for Santa', text: 'Someone left cookies and a note: “Santa, please bring me a giftee who likes the same things I do.”' },
-    { id: 'gift', say: 'A present already?!', title: 'Practice present', text: 'This one is empty. The real ones come on exchange day. Patience, elf.' },
     { id: 'balloons', say: 'Ornaments!', title: 'Shiny baubles', text: 'Rumour says one of these hides a hint. (It doesn\'t. Check the stockings instead.)' },
   ],
 

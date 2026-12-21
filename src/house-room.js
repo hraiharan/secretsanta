@@ -322,7 +322,7 @@ export class HouseRoom extends DurableObject {
       }
       case 'dropDel': {
         const d = this.one('SELECT * FROM drops WHERE id = ?', +m.id);
-        if (!d || (d.author !== sub && !admin)) return;
+        if (!d || d.author !== sub) return;          // only the person who wrote it can take it down
         this.sql.exec('DELETE FROM drops WHERE id = ?', d.id);
         this.toAll({ t: 'dropDel', id: d.id }); return;
       }

@@ -12,14 +12,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
-<link rel="stylesheet" href="/house.css?v=2">
+<link rel="stylesheet" href="/house.css?v=8">
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 }}</script>
 </head>
 <body>
-<div id="bgDay"></div><div id="bgNight"></div>
+<div id="bgDay"></div><div id="bgNight"></div><div id="bgEve"></div>
 <canvas id="scene" aria-label="A snowy two-storey house where everyone's characters walk around"></canvas>
 <div id="bubbles"></div>
 
@@ -27,7 +27,7 @@
   <div class="brand"><span class="kicker">secret santa house <i id="net" title="connection"></i></span><b id="hudName"></b><span id="floorTag"></span></div>
   <div class="status">
     <span id="phaseChip" class="chip"></span>
-    <button id="gifteeChip" class="chip giftee" hidden title="Your giftee's wishlist"></button>
+    <button id="gifteeChip" class="chip giftee" hidden title="Who am I buying for? (only you see it)"></button>
   </div>
   <div class="right">
     <button id="stockBtn" class="icon" title="Stockings & wishlists" aria-label="Stockings and wishlists">🧦</button>
@@ -82,7 +82,7 @@
 <section id="gate"><div id="gateCard" class="gate-card"><span class="kicker">a Secret Santa house</span><h1>Opening the door…</h1><p class="sub">Building the house…</p></div></section>
 
 <noscript><p class="noscript">This house needs JavaScript turned on.</p></noscript>
-<script src="/content.js?v=1"></script>
-<script type="module" src="/house.js?v=2"></script>
+<script src="/content.js?v=3"></script>
+<script type="module" src="/house.js?v=7"></script>
 </body>
 </html>

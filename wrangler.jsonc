@@ -20,7 +20,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseRoom", "UserDir"] }],
   "vars": {
     // Paste the Google OAuth "Web application" client ID here (it is public, not a secret).
-    "GOOGLE_CLIENT_ID": ""
+    "GOOGLE_CLIENT_ID": "421746673072-ffgq5acctomitaga8a3raepntguep98h.apps.googleusercontent.com"
   },
   "observability": { "enabled": true }
 }

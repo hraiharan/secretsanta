@@ -18,7 +18,7 @@ The birthday game this came from is kept in `versions/birthday-final/`.
 - **The draw** (`src/draw.js`) shuffles everyone into one big circle, so nobody gets themselves and there are no
   two-person swaps.
 - **Sign-in**: Google for hosts (and anyone else who wants it). Guests use the invite link plus a name and a 4-digit PIN.
-  The PIN is how they get back into their own seat after the 1-day cookie runs out. The cookie is signed with
+  The PIN is how they get back into their own seat after the 20-day cookie runs out. The cookie is signed with
   `SESSION_SECRET`.
 
 | Page | File |

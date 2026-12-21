@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-import { createUI } from './ui.js';
+import { createUI } from './ui.js?v=5';
 const C = window.SANTA;
 const $ = (s) => document.querySelector(s);
 let HOUSE_NAME = 'our house';
@@ -644,7 +644,7 @@ warmLight(-0.6, 6.6, -4.3, 6); warmLight(2.9, 6.6, -4.2, 5); warmLight(-4.6, 6.6
   bx(-2.5, 1.3, R0 + 0.18, R0 + 0.22, -1.5, 0.45, S, p);
 }
 
-// ───────────────────────── spot props upstairs: blinds, gift, balloons ─────────────────────────
+// ───────────────────────── spot props upstairs: blinds, balloons ─────────────────────────
 const windowG = new THREE.Group(); upperG.add(windowG);
 const blinds = [];
 {
@@ -668,20 +668,6 @@ function layoutBlinds(dt) {
 }
 layoutBlinds(1);
 
-const GIFT = V(-3.15, UFH, -2.6);
-const giftG = new THREE.Group(); giftG.position.copy(GIFT); giftG.rotation.y = 0.3; upperG.add(giftG);
-const lid = new THREE.Group(); lid.position.y = 0.56; giftG.add(lid);
-{
-  const red = mat('#ef6f5e', { roughness: .55 }), gold = mat('#f2b544', { roughness: .35, metalness: .2 });
-  box(0.56, 0.56, 0.56, red, 0, 0.28, 0, giftG);
-  box(0.58, 0.56, 0.1, gold, 0, 0.28, 0, giftG); box(0.1, 0.56, 0.58, gold, 0, 0.28, 0, giftG);
-  box(0.62, 0.12, 0.62, red, 0, 0.06, 0, lid);
-  box(0.64, 0.125, 0.1, gold, 0, 0.06, 0, lid); box(0.1, 0.125, 0.64, gold, 0, 0.06, 0, lid);
-  for (const s of [-1, 1]) { const t = add(new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 10, 24), gold), lid); t.position.set(s * 0.09, 0.2, 0); t.rotation.set(0, Math.PI / 2, s * 0.6); t.scale.set(1, 1, .6); }
-  sph(0.045, gold, 0, 0.14, 0, lid);
-  ob(1, GIFT.x - 0.35, GIFT.x + 0.35, GIFT.z - 0.35, GIFT.z + 0.35);
-}
-let giftOpen = 0, giftTarget = 0;
 
 const BAL = V(-5.4, UFH, -2.9);
 const balloonG = new THREE.Group(); balloonG.position.copy(BAL); upperG.add(balloonG);
@@ -1263,13 +1249,11 @@ function buildStockings() {
   list.forEach((m, i) => {
     const x = n === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * i / (n - 1);
     const g = new THREE.Group(); g.position.set(x, GFH + 0.53, -6.68); g.rotation.z = (i % 2 ? 1 : -1) * 0.05; stockG.add(g);
-    const isG = S.giftee && S.giftee.slot === m.slot;
     const body = mat(m.cfg?.shirt || '#d94141', { roughness: 0.8, emissive: new THREE.Color('#ffc14a'), emissiveIntensity: 0 });
     rbox(0.13, 0.22, 0.06, 0.04, body, 0, -0.16, 0, g);
     rbox(0.19, 0.09, 0.062, 0.04, body, 0.035, -0.27, 0, g);
     rbox(0.16, 0.065, 0.075, 0.025, mat('#ffffff', { roughness: 0.95 }), 0, -0.03, 0, g);
     if (m.wish) { const tag = rbox(0.06, 0.08, 0.01, 0.01, mat('#f2b544', { roughness: 0.5 }), 0.07, -0.08, 0.04, g); tag.rotation.z = 0.3; }
-    if (isG) gifteeStock = body;
     g.traverse(o => { if (o.isMesh) { o.userData.spot = 'stockings'; o.userData.stocking = m.slot; pickables.push(o); stockMeshes.push(o); } });
   });
 }
@@ -1304,8 +1288,6 @@ registerSpot('plant', plantG, { stand: [PLANT.x, 5.95], look: [PLANT.x, 0.8, PLA
   act: () => { bloomTarget = 1; } });
 registerSpot('window', windowG, { L: 1, stand: [3.85, -4.1], look: [4.45, U1 + 1.5, -4.1], marker: [4.2, U1 + 2.6, -4.1], area: [4.15, 4.45, -7.0, -1.8], action: 'Open the blinds',
   act: () => { const open = blinds[0].target > 0.3; blinds.forEach(b => b.target = open ? 0.06 : 0.75); } });
-registerSpot('gift', giftG, { L: 1, stand: [GIFT.x, -1.7], look: [GIFT.x, U1 + 0.4, GIFT.z], marker: [GIFT.x, U1 + 1.35, GIFT.z], area: [GIFT.x - 0.35, GIFT.x + 0.35, GIFT.z - 0.35, GIFT.z + 0.35], action: 'Open the present',
-  act: () => { giftTarget = giftTarget ? 0 : 1; if (giftTarget) hearts(V(GIFT.x, U1 + 0.8, GIFT.z)); } });
 registerSpot('balloons', balloonG, { L: 1, stand: [-5.3, -2.0], look: [BAL.x, U1 + 2.5, BAL.z], marker: [BAL.x, U1 + 3.9, BAL.z], area: [BAL.x - 0.35, BAL.x + 0.35, BAL.z - 0.3, BAL.z + 0.3], action: 'Poke the baubles',
   act: () => { balloonJiggle = 1; burst(V(BAL.x, U1 + 2.8, BAL.z), 70, 2.2); } });
 const funById = Object.fromEntries((C.spots || []).filter(s => spotDefs[s.id]).map(s => [s.id, s]));
@@ -1328,34 +1310,95 @@ for (const id of spotIds) {
 }
 
 // ───────────────────────── hints, tasks and notes dropped around the house ─────────────────────────
-const dropObjs = new Map();   // id → sprite
-const DROP_COL = { hint: '#f2b544', task: '#d94141', note: '#f7f4ee', ok: '#39b36b', done: '#3f8fb0' };
-function dropTexture(d) {
-  const key = d.kind === 'task' && d.status !== 'open' ? d.status : d.kind;
-  return canvasTex(128, 128, (g) => {
-    g.fillStyle = 'rgba(20,20,40,.25)'; g.beginPath(); g.arc(64, 68, 50, 0, 7); g.fill();
-    g.fillStyle = DROP_COL[key]; g.beginPath(); g.arc(64, 62, 50, 0, 7); g.fill();
-    g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke();
-    const ink = key === 'note' ? '#23243a' : '#fff';
-    g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 64px Fredoka, sans-serif';
-    if (key === 'ok') { g.lineWidth = 12; g.lineCap = 'round'; g.beginPath(); g.moveTo(40, 64); g.lineTo(58, 82); g.lineTo(90, 44); g.stroke(); }
-    else if (key === 'note') { for (let i = 0; i < 3; i++) g.fillRect(40, 44 + i * 16, i === 2 ? 30 : 48, 7); }
-    else g.fillText(key === 'hint' ? '?' : key === 'done' ? '…' : '!', 64, 66);
-    if (d.private) { g.fillStyle = '#23243a'; g.beginPath(); g.arc(104, 24, 18, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(96, 22, 16, 12); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(104, 22, 6, Math.PI, 0); g.stroke(); }
+// Each kind gets its own little object, a glowing ring and a beam of light, so you can tell them apart from across the house:
+//   hint = golden bauble, task = red scroll (blue while it is being checked, green when done), note = pink envelope.
+// Anything signed "your Secret Santa" wears a tiny Santa hat. New ones meant for you shine a tall, bright beam.
+const dropObjs = new Map();   // id → { g, obj, ring, beam, label, mats, base }
+const DROP_LOOK = {
+  hint: { col: '#f2b544', glow: '#ffd36b', icon: '?', word: 'Hint' },
+  task: { col: '#d94141', glow: '#ff7b6b', icon: '!', word: 'Task' },
+  note: { col: '#e86fa0', glow: '#ff9ecb', icon: '✉', word: 'Note' },
+  checking: { col: '#3f8fb0', glow: '#8fd3f0', icon: '…', word: 'Checking' },
+  ok: { col: '#2f9e5b', glow: '#7be0a2', icon: '✔', word: 'Done!' },
+};
+function dropLook(d) { return d.kind === 'task' && d.status === 'ok' ? DROP_LOOK.ok : d.kind === 'task' && d.status === 'done' ? DROP_LOOK.checking : DROP_LOOK[d.kind] || DROP_LOOK.note; }
+const seenDropsKey = () => `ss-seen-drops-${S.code}`;
+let seenDrops = null;
+const seenSet = () => seenDrops || (seenDrops = new Set((() => { try { return JSON.parse(localStorage.getItem(seenDropsKey()) || '[]'); } catch { return []; } })()));
+const dropFresh = (d) => !d.mine && dropForMe(d) && !seenSet().has(d.id) && d.status !== 'ok';
+function markDropSeen(d) {
+  const set = seenSet(); if (set.has(d.id)) return false;
+  set.add(d.id); try { localStorage.setItem(seenDropsKey(), JSON.stringify([...set].slice(-300))); } catch {}
+  upsertDrop(d); return true;
+}
+const beamTex = canvasTex(4, 128, (g) => { const r = g.createLinearGradient(0, 0, 0, 128); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(0.55, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = r; g.fillRect(0, 0, 4, 128); });
+function dropLabelTex(d, look, fresh) {
+  const word = fresh ? `New ${look.word.toLowerCase()}!` : look.word;
+  return canvasTex(320, 112, (g) => {
+    const pill = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    g.font = '600 40px Fredoka, sans-serif'; const tw = g.measureText(word).width, w = Math.min(310, tw + 112), x = (320 - w) / 2;
+    g.fillStyle = 'rgba(20,20,40,.25)'; pill(x, 16, w, 84, 42); g.fill();
+    g.fillStyle = fresh ? look.col : '#ffffff'; pill(x, 10, w, 84, 42); g.fill();
+    g.lineWidth = 5; g.strokeStyle = fresh ? '#ffffff' : look.col; g.stroke();
+    g.fillStyle = fresh ? '#ffffff' : look.col; g.beginPath(); g.arc(x + 44, 52, 30, 0, 7); g.fill();
+    g.fillStyle = fresh ? look.col : '#ffffff'; g.font = '700 38px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(look.icon, x + 44, 54);
+    g.fillStyle = fresh ? '#ffffff' : '#23243a'; g.font = '600 40px Fredoka, sans-serif'; g.textAlign = 'left'; g.fillText(word, x + 86, 54);
+    if (d.private) { g.font = '28px sans-serif'; g.fillText('🔒', x + w - 30, 22); }
   });
+}
+function dropModel(d, look, mats) {
+  const m = (c, o = {}) => { const x = mat(c, o); mats.push(x); return x; };
+  const g = new THREE.Group();
+  if (d.kind === 'hint') {                                // a golden bauble
+    const ball = m(look.col, { roughness: 0.25, metalness: 0.55, emissive: new THREE.Color(look.glow), emissiveIntensity: 0.25 });
+    sph(0.17, ball, 0, 0, 0, g, 24);
+    cyl(0.05, 0.05, 0.06, m('#d9d2c4', { roughness: 0.4, metalness: 0.6 }), 0, 0.18, 0, g, 12);
+    const loop = add(new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 8, 16), mats[mats.length - 1]), g); loop.position.y = 0.23;
+    const band = m('#ffffff', { roughness: 0.5 }); const t = add(new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.018, 8, 32), band), g); t.rotation.x = Math.PI / 2;
+  } else if (d.kind === 'task') {                         // a rolled scroll
+    const paper = m('#fbf3e2', { roughness: 0.9 }), roll = m(look.col, { roughness: 0.45, emissive: new THREE.Color(look.glow), emissiveIntensity: 0.2 });
+    box(0.26, 0.3, 0.015, paper, 0, 0, 0, g);
+    for (const y of [0.16, -0.16]) { const r = cyl(0.04, 0.04, 0.32, roll, 0, y, 0, g, 16); r.rotation.z = Math.PI / 2; }
+    for (let i = 0; i < 3; i++) box(i === 2 ? 0.1 : 0.17, 0.02, 0.02, m('#9a8f80'), -0.02 + (i === 2 ? -0.035 : 0), 0.07 - i * 0.06, 0.01, g);
+  } else {                                                // an envelope with a heart seal
+    const paper = m('#fff7fa', { roughness: 0.8 }), flapM = m(look.col, { roughness: 0.6, emissive: new THREE.Color(look.glow), emissiveIntensity: 0.15, side: THREE.DoubleSide });
+    rbox(0.34, 0.23, 0.03, 0.01, paper, 0, 0, 0, g);
+    const sh = new THREE.Shape(); sh.moveTo(-0.17, 0.115); sh.lineTo(0.17, 0.115); sh.lineTo(0, -0.02); sh.closePath();
+    const flap = add(new THREE.Mesh(new THREE.ShapeGeometry(sh), flapM), g, false); flap.position.z = 0.017;
+    const heart = new THREE.Shape(); heart.moveTo(0, -0.03); heart.bezierCurveTo(-0.06, 0.01, -0.03, 0.05, 0, 0.025); heart.bezierCurveTo(0.03, 0.05, 0.06, 0.01, 0, -0.03);
+    const hs = add(new THREE.Mesh(new THREE.ShapeGeometry(heart), m('#d93b5c', { roughness: 0.4, side: THREE.DoubleSide })), g, false); hs.position.set(0, -0.005, 0.02);
+  }
+  if (d.santa) {                                          // signed by a Secret Santa: tiny Santa hat
+    const hat = new THREE.Group(); hat.position.set(0.05, d.kind === 'hint' ? 0.2 : 0.15, 0); hat.rotation.z = -0.35; g.add(hat);
+    cyl(0.0, 0.075, 0.16, m('#d93030', { roughness: 0.6 }), 0, 0.09, 0, hat, 16);
+    const brim = add(new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.024, 8, 20), m('#ffffff', { roughness: 0.9 })), hat); brim.rotation.x = Math.PI / 2;
+    sph(0.028, mats[mats.length - 1], 0, 0.18, 0, hat, 10);
+  }
+  return g;
 }
 function dropY(d) { const h = heightAt(d.L, d.x, d.z); return (h ?? (d.L ? UFH : 0)) + 0.95; }
 function upsertDrop(d) {
   S.drops.set(d.id, d);
   removeDropSprite(d.id);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dropTexture(d), transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
-  sp.position.set(d.x, dropY(d), d.z); sp.scale.setScalar(0.5); sp.renderOrder = 11; sp.userData.drop = d.id; sp.userData.ph = rnd() * 6;
-  scene.add(sp); dropObjs.set(d.id, sp); pickables.push(sp);
+  const look = dropLook(d), fresh = dropFresh(d), mats = [], base = dropY(d) - 0.95;
+  const g = new THREE.Group(); g.position.set(d.x, base, d.z); scene.add(g);
+  const obj = dropModel(d, look, mats); obj.position.y = 0.8; g.add(obj);
+  const ringM = new THREE.MeshBasicMaterial({ color: look.col, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }); mats.push(ringM);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 40), ringM); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  const beamM = new THREE.MeshBasicMaterial({ color: look.col, map: beamTex, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }); mats.push(beamM);
+  const bh = fresh ? 3.4 : 1.6, beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.34, bh, 24, 1, true), beamM); beam.position.y = bh / 2; g.add(beam);
+  const labelM = new THREE.SpriteMaterial({ map: dropLabelTex(d, look, fresh), transparent: true, depthTest: false, depthWrite: false, toneMapped: false }); mats.push(labelM);
+  const label = new THREE.Sprite(labelM); label.position.y = 1.4; label.renderOrder = 11; g.add(label);
+  g.traverse(o => { o.userData.drop = d.id; if (o.isMesh || o.isSprite) pickables.push(o); });
+  ring.castShadow = beam.castShadow = false;
+  dropObjs.set(d.id, { g, obj, ring, beam, label, mats, fresh, ph: rnd() * 6 });
 }
 function removeDropSprite(id) {
-  const sp = dropObjs.get(id); if (!sp) return;
-  scene.remove(sp); sp.material.map.dispose(); sp.material.dispose(); dropObjs.delete(id);
-  const i = pickables.indexOf(sp); if (i >= 0) pickables.splice(i, 1);
+  const o = dropObjs.get(id); if (!o) return;
+  scene.remove(o.g);
+  o.g.traverse(x => { if (x.geometry) x.geometry.dispose(); const i = pickables.indexOf(x); if (i >= 0) pickables.splice(i, 1); });
+  for (const m of o.mats) { if (m.map && m.map !== beamTex) m.map.dispose(); m.dispose(); }
+  dropObjs.delete(id);
 }
 function removeDrop(id) { S.drops.delete(id); removeDropSprite(id); }
 function setDrops(list) { for (const id of [...dropObjs.keys()]) removeDrop(id); S.drops.clear(); (list || []).forEach(upsertDrop); }
@@ -1636,7 +1679,10 @@ function visit(id, walk = true) {
   const who = me(); if (!who || !started || busy || show) return;
   if (id.startsWith('drop:')) {
     const d = S.drops.get(+id.slice(5)); if (!d) return;
-    const open = () => { face(who, d.x, d.z); ui.dropView(d); };
+    const open = () => {
+      face(who, d.x, d.z); ui.dropView(d);
+      if (dropFresh(d) && markDropSeen(d)) { chime(); burst(V(d.x, dropY(d), d.z), 40, 1.6); if (d.kind === 'note') hearts(V(d.x, dropY(d), d.z)); }
+    };
     if (walk) { busy = true; goTo(who, d.x, d.z + 0.6, () => { busy = false; open(); }, d.L); } else open();
     return;
   }
@@ -1831,20 +1877,27 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 // ───────────────────────── names drawn: sleigh + secret mission ─────────────────────────
-function announceDraw(redrawn) {
-  const g = S.giftee; if (!g) return;
+// The draw: a sleigh flies over and, without waiting for it, a pop-up gift tag tells you who you're buying for.
+const tagKey = () => `ss-tag-${S.code}-${S.room?.draw}`;
+function announceDraw(redrawn, missed = false) {
+  if (!S.giftee || show) return;
+  if (creating) return;                                  // shown once they finish making their character
   ui.closeAll(); busy = true;
   camFocus = me() ? me().root.position.clone().add(V(0, 2.5, 0)) : null; zoomTo(rpgZoom() * 0.55, 1.5);
-  // If the reveal started or the draw was undone while the sleigh was flying, quietly step aside.
-  const stale = () => { if (!show && S.room?.phase === 'drawn' && S.giftee) return false; if (!show) { busy = false; camFocus = null; zoomTo(rpgZoom()); } return true; };
-  flySleigh(() => {
-    if (stale()) return;
+  if (!missed) flySleigh(() => {});
+  setTimeout(() => {
+    if (show) return;                                    // the reveal started meanwhile: it owns the screen now
+    if (S.room?.phase !== 'drawn' || !S.giftee) { busy = false; camFocus = null; zoomTo(rpgZoom()); return; }
     const P = me(); if (P) { jump(P); hearts(P.root.position.clone().add(V(0, 1.8, 0))); burst(P.root.position.clone().add(V(0, 3, 0)), 50, 1.4); }
     chime();
-    setTimeout(() => !stale() && showCard({ kicker: redrawn ? 'names drawn again' : 'the names are drawn', title: `You are ${g.name}'s Secret Santa!`,
-      text: `Shh, don't tell anyone. Read ${g.name}'s stocking to see their wishlist${S.room.budget ? `, keep the gift around ${S.room.budget}` : ''}, and leave them sneaky hints signed “your Secret Santa”.`,
-      button: 'My lips are sealed', alt: 'Read their wishlist' }, () => { busy = false; camFocus = null; zoomTo(rpgZoom()); }, () => { busy = false; camFocus = null; zoomTo(rpgZoom()); ui.openStockings(g.slot); }), 600);
-  });
+    try { localStorage.setItem(tagKey(), '1'); } catch {}
+    ui.giftTag({ giftee: S.giftee, redrawn, onClose: () => { busy = false; camFocus = null; zoomTo(rpgZoom()); } });
+  }, missed ? 500 : 1600);
+}
+// Not online when the names were drawn? Show the gift tag the next time they come in.
+function maybeAnnounce() {
+  let seen = false; try { seen = !!localStorage.getItem(tagKey()); } catch {}
+  if (S.room?.phase === 'drawn' && S.giftee && !creating && !show && !seen) announceDraw(false, true);
 }
 
 // ───────────────────────── the big reveal ─────────────────────────
@@ -1871,7 +1924,7 @@ async function playReveal(pairs, replay = false) {
   if (show || !pairs) return;
   const token = show = { skip: false };
   ui.closeAll(); if (dialogOpen()) { cardClose = null; hideCard(); }
-  busy = true; nightTarget = 1; snowRate = 1.8; tvFinale = true; lampTarget = 1;
+  busy = true; revealNight = true; snowRate = 1.8; tvFinale = true; lampTarget = 1;
   chars.forEach(refreshHat);
   $('#skipShow').classList.remove('hidden');
   camFocus = V(RT.x + 1.3, GFH + 1.2, RT.z + 0.4); zoomTo(rpgZoom() * 0.8);
@@ -1945,10 +1998,11 @@ function onNet(m) {
       setDrops(m.drops); setNameBunting(m.room.title); syncMembers();
       for (const x of m.members) { const c = bySlot.get(x.slot); if (c && x.slot !== mySlot) c.net = x.online ? x.pos : null; }
       ui.setChat(S.chat); ui.setMail(S.mail); ui.renderRoom();
-      if (m.room.phase === 'revealed') { nightTarget = 1; tvFinale = true; chars.forEach(refreshHat); }
+      if (m.room.phase === 'revealed') { revealNight = true; tvFinale = true; chars.forEach(refreshHat); }
       if (first) startGame();
       else toast('Reconnected');
       if (!memberOf(mySlot).cfg) openCreator(true);
+      else setTimeout(maybeAnnounce, first ? 1500 : 300);
       break;
     }
     case 'member': {
@@ -1981,7 +2035,7 @@ function onNet(m) {
       S.mail[m.box].push(m.msg); ui.addMail(m.box, m.msg);
       if (!m.msg.mine) {
         mailFlag.userData.up = true; chime();
-        toast(m.box === 'santa' ? '📬 Your Secret Santa sent you a note!' : `📬 ${S.giftee?.name || 'Your giftee'} wrote back!`, () => ui.openDrawer('mail'));
+        toast(m.box === 'santa' ? '📬 Your Secret Santa sent you a note!' : '📬 Your giftee wrote back!', () => ui.openDrawer('mail'));
       }
       break;
     }
@@ -1989,7 +2043,7 @@ function onNet(m) {
       const was = S.drops.get(m.d.id); upsertDrop(m.d); ui.dropChanged(m.d);
       if (!was && !m.d.mine && dropForMe(m.d)) { chime(); toast(`${m.d.santa ? '🎅 Your Secret Santa' : m.d.from} left you a ${m.d.kind} somewhere in the house!`, () => focusDrop(m.d), 6000); }
       else if (was && m.d.mine && m.d.status === 'done' && was.status === 'open') toast(`${m.d.doer} says they did your task ✔ Tap to check`, () => ui.dropView(m.d));
-      else if (was && m.d.status === 'ok' && was.status !== 'ok' && m.d.doerSlot === mySlot) { chime(); toast('⭐ Task confirmed, you earned a star!'); }
+      else if (was && m.d.status === 'ok' && was.status !== 'ok' && m.d.doerSlot === mySlot) { chime(); toast('⭐ Task confirmed, you earned a star!'); burst(V(m.d.x, dropY(m.d), m.d.z), 60, 2); }
       break;
     }
     case 'dropDel': removeDrop(m.id); ui.dropChanged({ id: m.id, deleted: true }); break;
@@ -2002,7 +2056,7 @@ function onNet(m) {
       S.pairs = m.pairs || null;
       buildStockings(); ui.renderRoom(); ui.renderMembers(); updateHud();
       if (m.phase === 'drawn' && before !== 'drawn') announceDraw(before === 'lobby' && S.room.draw > 2);
-      else if (m.phase === 'lobby' && m.redraw) { nightTarget = 0.3; tvFinale = false; chars.forEach(refreshHat); toast('The host is redrawing names. Your old giftee doesn\'t count any more!', null, 6000); }
+      else if (m.phase === 'lobby' && m.redraw) { revealNight = false; tvFinale = false; chars.forEach(refreshHat); toast('The host is redrawing names. Your old giftee doesn\'t count any more!', null, 6000); }
       else if (m.phase === 'revealed') playReveal(S.pairs);
       break;
     }
@@ -2043,6 +2097,7 @@ function finishCreator(cfg) {
   camFocus = null; zoomTo(rpgZoom());
   if (cfg) { const m = memberOf(mySlot); m.cfg = cfg; placeChar(m); netSend({ t: 'char', cfg }); buildStockings(); jump(me()); say(me(), 'Ta-da!', 1600); }
   else placeChar(memberOf(mySlot));
+  setTimeout(maybeAnnounce, 900);
 }
 
 // ───────────────────────── HUD ─────────────────────────
@@ -2054,7 +2109,7 @@ function updateHud() {
   chip.className = 'chip ' + ph;
   const gc = $('#gifteeChip');
   gc.hidden = !(S.giftee && ph !== 'lobby');
-  if (S.giftee) gc.replaceChildren('🎁 ', Object.assign(document.createElement('span'), { textContent: ph === 'revealed' ? `You gave to ${S.giftee.name}` : `Santa for ${S.giftee.name}` }));
+  if (S.giftee) gc.replaceChildren('🎁 ', Object.assign(document.createElement('span'), { textContent: ph === 'revealed' ? `You gave to ${S.giftee.name}` : 'My giftee' }));   // the name stays off screen until you tap
   $('#net').classList.toggle('off', !NET.on);
   tvLines = tvText();
 }
@@ -2103,7 +2158,23 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && NE
 if (S.code) checkGate(); else ui.gate({ message: 'This link is missing the house code.', home: true });
 
 // ───────────────────────── loop ─────────────────────────
-let night = 0.3, nightTarget = 0.3;
+// The sky follows the clock on this phone:
+//   day 7am–4pm · evening (golden sunset, lamps coming on) 4pm–6:30pm · dusk till 7:30pm · night till 5:30am · pink dawn till 7am.
+// The reveal is always at night. For testing, ?hour=17.5 in the link pretends it is that time.
+const DAY_LOOK = 0.3, NIGHT_LOOK = 1;
+const hourParam = parseFloat(new URLSearchParams(location.search).get('hour'));
+function hourNow() { if (hourParam >= 0 && hourParam < 24) return hourParam; const d = new Date(); return d.getHours() + d.getMinutes() / 60; }
+function skyAt(h = hourNow()) {
+  const ease = (a, b) => { const k = Math.min(1, Math.max(0, (h - a) / (b - a))); return k * k * (3 - 2 * k); };
+  // dark: 0 = full day, 1 = full night. glow: how much warm sunset colour.
+  const dark = h < 12 ? 1 - ease(5.5, 7) : 0.25 * ease(16, 17.5) + 0.75 * ease(18.5, 19.5);
+  const glow = h < 12 ? 0.6 * ease(5.5, 6.2) * (1 - ease(6.4, 7.2)) : ease(16, 17) * (1 - ease(18.5, 19.4));
+  return { night: DAY_LOOK + (NIGHT_LOOK - DAY_LOOK) * dark, glow };
+}
+let revealNight = false, clockAcc = 0;
+const sky0 = skyAt();
+let night = sky0.night, nightTarget = night, glow = sky0.glow, glowTarget = glow;
+const eveSun = new THREE.Color(0xff7a2e), eveHemi = new THREE.Color(0xffb487);
 const dayHemi = new THREE.Color(0xffffff), nightHemi = new THREE.Color(0x7d86c4), daySun = new THREE.Color(0xfff0dc), nightSun = new THREE.Color(0x9fb0ff);
 const proj = V();
 const clock = new THREE.Clock(); let tvAcc = 0;
@@ -2166,8 +2237,6 @@ function tick() {
   bloom = lerp(bloom, bloomTarget, Math.min(1, dt * 2)); blooms.forEach((b, i) => b.scale.setScalar(Math.max(0.001, clamp(bloom * 1.6 - i * 0.04, 0, 1))));
   noteUp = lerp(noteUp, noteTarget, Math.min(1, dt * 3)); note.position.y = 0.15 + noteUp * 0.25; note.rotation.z = noteUp * 0.5;
   if (vaseHop > 0) { vaseHop = Math.max(0, vaseHop - dt * 1.6); vase.position.y = 0.485 + Math.abs(Math.sin(vaseHop * 9)) * vaseHop * 0.12; }
-  giftOpen = lerp(giftOpen, giftTarget, Math.min(1, dt * 3));
-  lid.position.set(giftOpen * -0.55, 0.56 + Math.sin(giftOpen * Math.PI) * 0.55 - giftOpen * 0.5, giftOpen * 0.2); lid.rotation.z = Math.sin(giftOpen * Math.PI) * 1.1;
   balloonJiggle = Math.max(0, balloonJiggle - dt * 0.5);
   balloons.forEach((b) => {
     const amp = 0.05 + balloonJiggle * 0.25;
@@ -2183,20 +2252,23 @@ function tick() {
   for (const f of treeLights) f.light.material.color.copy(f.light.material.userData.base).multiplyScalar(0.4 + glowNow * (0.7 + 0.5 * Math.sin(t * 2.6 + f.ph)));
   treeStar.rotation.y = Math.sin(t * 0.8) * 0.5; treeStarM.color.setHSL(0.13, 1, 0.6 + Math.sin(t * 3) * 0.08);
   treeLight.intensity = 0.6 + night * 2.2 + (show ? 1.5 : 0);
-  if (gifteeStock) gifteeStock.emissiveIntensity = 0.25 + Math.sin(t * 3) * 0.2;
   mailFlag.rotation.x = lerp(mailFlag.rotation.x, mailFlag.userData.up ? 0 : Math.PI / 2, Math.min(1, dt * 4));
   updateSleigh(dt); updateSnow(dt, t);
 
-  // evening light (full night for the reveal)
-  night = lerp(night, nightTarget, Math.min(1, dt * 0.9));
+  // day / evening / night from the clock (full night for the reveal)
+  if ((clockAcc -= dt) <= 0) { clockAcc = 5; const k = skyAt(); nightTarget = k.night; glowTarget = k.glow; }
+  if (revealNight) { nightTarget = 1; glowTarget = 0; }
+  night = lerp(night, nightTarget, Math.min(1, dt * 0.9)); glow = lerp(glow, glowTarget, Math.min(1, dt * 0.9));
   document.body.classList.toggle('night', night > 0.5);
-  hemi.intensity = lerp(1.0, 0.3, night); hemi.color.lerpColors(dayHemi, nightHemi, night);
-  sun.intensity = lerp(2.4, 0.3, night); sun.color.lerpColors(daySun, nightSun, night);
+  document.body.classList.toggle('evening', glow > 0.5 && night <= 0.5);
+  hemi.intensity = lerp(1.0, 0.3, night); hemi.color.lerpColors(dayHemi, nightHemi, night).lerp(eveHemi, glow * 0.8);
+  sun.intensity = lerp(2.4, 0.3, night) + glow * 0.7; sun.color.lerpColors(daySun, nightSun, night).lerp(eveSun, glow);
   renderer.toneMappingExposure = lerp(1.0, 0.75, night);
   interior.forEach(({ l, base }) => l.intensity = base * (1 + night * 1.6));
   gardenGlow.forEach(l => l.intensity = 0.4 + night * 4);
   pathLights.forEach(m => m.material.color.copy(PATHGLOW).multiplyScalar(0.55 + night * 0.9));
   $('#bgNight').style.opacity = night.toFixed(3);
+  $('#bgEve').style.opacity = (glow * 0.95).toFixed(3);
 
   // what can you use right now?
   near = findNear();
@@ -2206,11 +2278,22 @@ function tick() {
     m.scale.setScalar(d.markerSize + (near === id ? 0.22 : 0) + Math.sin(t * 4 + d.markerPh) * 0.05);
     m.material.opacity = (d.L === 1 && upperFade.op < 0.5) || show || creating ? 0 : 1;
   }
-  for (const [id, sp] of dropObjs) {
+  const ppu = innerHeight * camera.zoom / (camera.top - camera.bottom);   // screen pixels per world unit
+  for (const [id, o] of dropObjs) {
     const d = S.drops.get(id); if (!d) continue;
-    sp.position.y = dropY(d) + Math.sin(t * 2 + sp.userData.ph) * 0.07;
-    sp.scale.setScalar((near === 'drop:' + id ? 0.62 : 0.48) + (dropForMe(d) && d.status !== 'ok' && !d.mine ? Math.sin(t * 5) * 0.05 : 0));
-    sp.material.opacity = (d.L === 1 && upperFade.op < 0.5) || show ? 0 : 1;
+    o.g.visible = !((d.L === 1 && upperFade.op < 0.5) || show);
+    if (!o.g.visible) continue;
+    const isNear = near === 'drop:' + id, k = t + o.ph;
+    o.obj.position.y = 0.8 + Math.sin(k * 2) * 0.06;
+    o.obj.rotation.y = d.kind === 'note' ? Math.sin(k * 1.3) * 0.6 : o.obj.rotation.y + dt * (d.kind === 'hint' ? 1.1 : 0.7);
+    if (d.kind === 'note') o.obj.rotation.z = Math.sin(k * 2.2) * 0.08;
+    o.obj.scale.setScalar(isNear ? 2.0 : 1.7);
+    const pulse = 0.5 + 0.5 * Math.sin(k * (o.fresh ? 4 : 2.2));
+    o.ring.scale.setScalar(1 + pulse * (o.fresh ? 0.35 : 0.15)); o.ring.material.opacity = 0.45 + pulse * 0.45;
+    o.beam.material.opacity = o.fresh ? 0.45 + pulse * 0.3 : 0.22 + pulse * 0.1;
+    o.label.position.y = 1.4 + Math.sin(k * 2) * 0.04;
+    // labels keep the same size on screen at any zoom, so they stay readable on a phone
+    const lh = (isNear ? 40 : 34) * (o.fresh ? 1 + pulse * 0.06 : 1) / ppu; o.label.scale.set(lh * 320 / 112, lh, 1);
   }
   updateConfetti(dt); updateFloaters(dt);
   renderer.render(scene, camera);
