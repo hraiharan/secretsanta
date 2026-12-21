@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A little house for you</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎂</text></svg>">
+<link rel="stylesheet" href="room.css?v=15">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}</script>
+</head>
+<body>
+<div id="bgDay"></div><div id="bgNight"></div>
+<canvas id="scene" aria-label="A small two-storey house with two characters"></canvas>
+<div id="bubbles"></div>
+
+<header id="hud" class="hidden">
+  <div class="brand"><span class="kicker">a little house for</span><b id="hudName"></b><span id="floorTag"></span></div>
+  <div class="right">
+    <div id="progress"><div id="dots"></div><span><b id="found">0</b> / <span id="total">0</span> found</span></div>
+    <button id="netChip" class="hidden" title="Copy invite link"></button>
+    <button id="mute" class="icon" aria-label="Sound on" title="Sound">♪</button>
+  </div>
+</header>
+
+<button id="prompt" class="hidden" aria-label="Player 1 interact"><span id="promptKey">E</span><span id="promptLabel"></span></button>
+<button id="prompt2" class="hidden p2" aria-label="Player 2 interact"><span id="promptKey2">Enter</span><span id="promptLabel2"></span></button>
+<div id="hint" class="hidden"></div>
+<div id="toast" class="hidden" role="status"></div>
+<button id="guide" class="hidden">Where next? ✨</button>
+<button id="swap" class="hidden" title="Switch character (Q)"><i id="whoDot"></i><span>Playing as <b id="whoName"></b></span><span class="sw">⇄</span></button>
+<div id="stick" class="hidden" aria-hidden="true"><div id="knob"></div></div>
+<div id="stick2" class="hidden" aria-hidden="true"><div id="knob2"></div></div>
+
+<section id="intro">
+  <div class="intro-card">
+    <span class="kicker" id="introKicker"></span>
+    <h1 id="introTitle"></h1>
+    <p id="introText"></p>
+    <div id="introKeys"></div>
+    <div class="modes"><button id="enter" disabled>Building the house…</button><button id="enter2" class="ghost">2 players · same screen</button></div>
+    <div id="together" hidden>
+      <div class="or"><span>or play together, each on your own phone or laptop</span></div>
+      <div class="mp-row"><input id="mpName" placeholder="Your name" maxlength="20" autocomplete="nickname"><input id="mpRoom" placeholder="Room code" maxlength="24" autocapitalize="off"></div>
+      <div class="mp-row" id="mpKeyRow" hidden><input id="mpKey" placeholder="Join key (from the invite link)" maxlength="32" autocapitalize="off" autocomplete="off"></div>
+      <div class="mp-row picks"><button type="button" class="pick on"></button><button type="button" class="pick"></button></div>
+      <button id="join" class="secondary">Play together</button>
+      <p id="mpNote"></p>
+    </div>
+  </div>
+</section>
+
+<aside id="card" class="hidden" role="dialog" aria-live="polite">
+  <span class="kicker" id="cardKicker"></span>
+  <h2 id="cardTitle"></h2>
+  <img id="cardImg" alt="" hidden>
+  <p id="cardText"></p>
+  <p id="cardSign" hidden></p>
+  <button id="cardBtn">Keep exploring</button>
+</aside>
+
+<noscript><p class="noscript">This birthday room needs JavaScript turned on.</p></noscript>
+<script src="content.js?v=15"></script>
+<script type="module" src="room.js?v=15"></script>
+</body>
+</html>

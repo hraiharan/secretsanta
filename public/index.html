@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Secret Santa House</title>
+<meta name="description" content="Build a little snowy house for your Secret Santa. Friends join with a link, pick a character, chat, leave hints, and watch the big reveal together.">
+<meta name="theme-color" content="#23243a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
+<link rel="stylesheet" href="/home.css?v=1">
+</head>
+<body>
+<div class="snow" aria-hidden="true"></div>
+<main>
+  <section class="hero">
+    <span class="kicker">secret santa, but cosy</span>
+    <h1>Secret Santa <span class="script">House</span></h1>
+    <p class="lead">Build a little snowy house for your group. Up to 10 friends join with one link, pick a character, chat on the garden bench and leave sneaky hints around the house. You press one button to draw names, and on the day everyone watches the big reveal together.</p>
+    <ol class="steps">
+      <li><b>🏠 Build</b><span>Name your house, set the gift budget and the day.</span></li>
+      <li><b>🔗 Share</b><span>Send the link. Friends join with Google or just a name + PIN.</span></li>
+      <li><b>🎩 Draw</b><span>Everyone secretly gets one giftee. You play too.</span></li>
+      <li><b>🤫 Hint</b><span>Wishlists on stockings, anonymous notes, hints and tasks.</span></li>
+      <li><b>🎉 Reveal</b><span>Night falls, the tree lights up, every Santa walks to their giftee.</span></li>
+    </ol>
+  </section>
+
+  <section id="auth" class="card" hidden>
+    <h2>Host a house</h2>
+    <p class="muted">Hosts sign in with Google. Friends you invite don't need an account.</p>
+    <div id="gsi" class="gsi"></div>
+    <p id="noGoogle" class="muted small" hidden>Google sign-in isn't switched on for this site yet.</p>
+    <form id="devForm" class="row" hidden><input id="devName" placeholder="Test host name" maxlength="20"><button type="submit">Local test sign-in</button></form>
+    <p id="authNote" class="note" role="status"></p>
+    <p class="muted small">Got an invite link? Just open it, no sign-in needed here.</p>
+  </section>
+
+  <section id="dash" hidden>
+    <div class="hello"><h2 id="hello"></h2><button id="logout" class="ghost small-btn">Sign out</button></div>
+    <div class="card">
+      <h3>Your houses</h3>
+      <ul id="rooms" class="rooms"><li class="muted">Loading…</li></ul>
+    </div>
+    <form id="create" class="card">
+      <h3>Build a new house</h3>
+      <div class="grid">
+        <label><span>House name</span><input name="title" maxlength="40" placeholder="The Office Elves" required></label>
+        <label><span>Gift budget</span><input name="budget" maxlength="30" placeholder="₹500"></label>
+        <label><span>Gift exchange day</span><input name="exchangeAt" type="date"></label>
+        <label><span>Automatic reveal (optional)</span><input name="revealAt" type="datetime-local"></label>
+      </div>
+      <button type="submit" class="primary">Build the house 🎄</button>
+      <p id="createNote" class="note" role="status"></p>
+    </form>
+    <div id="made" class="card made" hidden>
+      <span class="kicker">your house is ready</span>
+      <h3 id="madeTitle"></h3>
+      <p class="muted">Send this link to everyone (up to 10 people, you included):</p>
+      <div class="invite"><input id="madeLink" readonly><button id="copyLink" type="button">Copy</button><button id="shareLink" type="button" class="green">Share</button></div>
+      <a id="openHouse" class="btn primary" href="#">Open the house →</a>
+    </div>
+  </section>
+  <footer class="muted small">Made with snow and a little code. Your house, chat and hints are only for the people with the link.</footer>
+</main>
+<script src="/home.js?v=1" type="module"></script>
+</body>
+</html>

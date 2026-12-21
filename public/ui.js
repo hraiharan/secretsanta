@@ -1,0 +1,363 @@
+// The panels around the 3D house: sign-in gate, character maker, chat + Santa mail drawer,
+// house panel (people, invite, host controls), stockings (wishlists) and hint/task forms.
+// All text from other people is put on the page with textContent, never as HTML.
+
+const $ = (s) => document.querySelector(s);
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value' || (k in e && typeof v !== 'string')) e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : String(k));
+  return e;
+}
+const timeOf = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const COSTUMES = [['reindeer', 'Reindeer'], ['elf', 'Elf'], ['tiger', 'Tiger'], ['bear', 'Bear'], ['bunny', 'Bunny'], ['cat', 'Cat'], ['bob', 'Sweater'], ['tropical', 'Party shirt'], ['office', 'Office']];
+const SKINS = ['#f6d2b8', '#f3c6a2', '#e9b48f', '#d9a27c', '#c98d6a', '#8d5a3b', '#5e3a26'];
+async function post(path, data) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+  return j;
+}
+// a button that asks "tap again" before doing something big
+function confirmBtn(label, sure, onYes, cls = '') {
+  let armed = 0;
+  const b = el('button', { class: cls, type: 'button', text: label, onclick: () => {
+    if (armed && Date.now() - armed < 4000) { armed = 0; b.textContent = label; onYes(); return; }
+    armed = Date.now(); b.textContent = sure; b.classList.add('armed');
+    setTimeout(() => { if (armed && Date.now() - armed >= 3900) { armed = 0; b.textContent = label; b.classList.remove('armed'); } }, 4000);
+  } });
+  return b;
+}
+
+export function createUI(app) {
+  const S = app.S;
+  const mine = () => S.me && S.members.get(S.me.slot);
+  const dot = (m) => el('i', { class: 'dot', style: `background:${m?.cfg?.shirt || '#c9c2b8'}` });
+
+  // ───────── sign-in gate ─────────
+  const gateEl = $('#gate'), gateCard = $('#gateCard');
+  let gsiLoaded = null;
+  function loadGsi() {
+    gsiLoaded ||= new Promise((res, rej) => { const s = el('script', { src: 'https://accounts.google.com/gsi/client', async: true }); s.onload = res; s.onerror = rej; document.head.append(s); });
+    return gsiLoaded;
+  }
+  function googleButton(clientId, holder, note) {
+    loadGsi().then(() => {
+      google.accounts.id.initialize({ client_id: clientId, callback: async (resp) => {
+        try { note.textContent = 'Signing in…'; await post('/auth/google', { credential: resp.credential }); app.onSignedIn(); }
+        catch (e) { note.textContent = e.message; }
+      } });
+      google.accounts.id.renderButton(holder, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
+    }).catch(() => { holder.textContent = 'Google sign-in could not load.'; });
+  }
+  function gate(o) {
+    gateEl.classList.remove('hidden'); gateCard.replaceChildren();
+    const kick = el('span', { class: 'kicker', text: 'a Secret Santa house' });
+    if (o.message) {
+      gateCard.append(kick, el('h1', { text: o.signin ? 'Sign in again' : 'Hmm…' }), el('p', { text: o.message }),
+        el('div', { class: 'row center' },
+          o.reload && el('button', { text: 'Reload', onclick: () => location.reload() }),
+          o.signin && el('button', { text: 'Sign in', onclick: () => app.retry() }),
+          o.home && el('a', { class: 'btn ghost', href: '/', text: 'Go to the home page' })));
+      return;
+    }
+    const r = o.room, facts = [];
+    if (r.budget) facts.push(el('span', {}, '🎁 ', el('b', { text: r.budget }), ' budget'));
+    if (r.exchangeAt) facts.push(el('span', {}, '📅 gifts on ', el('b', { text: app.dateText(r.exchangeAt) })));
+    facts.push(el('span', {}, '🏠 ', el('b', { text: `${r.count}/10` }), ' inside'));
+    const note = el('p', { class: 'note', role: 'status' });
+    gateCard.append(kick, el('h1', { text: r.title }), el('p', { class: 'sub', text: `Hosted by ${r.host}` }), el('div', { class: 'facts' }, facts));
+    if (r.phase !== 'lobby') gateCard.append(el('p', { class: 'warn', text: 'The names are already drawn. If you are already in this house, sign in the same way you did before (same name and PIN).' }));
+    else gateCard.append(el('p', { text: app.C.intro.text }));
+    if (o.googleClientId) {
+      const holder = el('div', { class: 'gsi' });
+      gateCard.append(holder); googleButton(o.googleClientId, holder, note);
+      gateCard.append(el('div', { class: 'or' }, el('span', { text: 'or join as a guest' })));
+    }
+    const name = el('input', { placeholder: 'Your name', maxlength: 20, autocomplete: 'nickname', value: localStorage.getItem('ss-name') || '' });
+    const pin = el('input', { placeholder: '4-digit PIN', inputmode: 'numeric', pattern: '\\d{4}', maxlength: 4, autocomplete: 'off' });
+    const form = el('form', { class: 'guest', onsubmit: async (e) => {
+      e.preventDefault(); note.textContent = 'Opening the door…';
+      try { await post('/auth/guest', { code: S.code, name: name.value, pin: pin.value }); localStorage.setItem('ss-name', name.value.trim()); app.onSignedIn(); }
+      catch (err) { note.textContent = err.message; }
+    } }, el('div', { class: 'row' }, name, pin), el('button', { class: 'primary', type: 'submit', text: r.phase === 'lobby' ? 'Join the house' : 'Sign back in' }),
+      el('p', { class: 'small', text: 'Make up a PIN and remember it. You stay signed in for a day; after that you come back with the same name and PIN.' }));
+    gateCard.append(form);
+    if (o.devLogin) {
+      const dn = el('input', { placeholder: 'Test host name', maxlength: 20 });
+      gateCard.append(el('form', { class: 'dev', onsubmit: async (e) => { e.preventDefault(); try { await post('/auth/dev', { name: dn.value }); app.onSignedIn(); } catch (err) { note.textContent = err.message; } } },
+        el('span', { class: 'small', text: 'Local test sign-in (instead of Google): ' }), dn, el('button', { type: 'submit', text: 'Go' })));
+    }
+    gateCard.append(note);
+    setTimeout(() => name.focus(), 100);
+  }
+  function hideGate() { gateEl.classList.add('hidden'); }
+
+  // ───────── character maker ─────────
+  const creatorEl = $('#creator');
+  let cState = null, cCanCancel = false;
+  function creator(cfg, canCancel) {
+    cState = { ...cfg }; cCanCancel = canCancel;
+    creatorEl.classList.remove('hidden'); renderCreator(); app.preview(cState);
+  }
+  function closeCreator(save) {
+    creatorEl.classList.add('hidden');
+    if (save) { const c = { ...cState }; delete c.label; app.creatorDone(c); } else app.creatorDone(null);
+  }
+  function renderCreator() {
+    const takenBy = new Map();
+    for (const m of S.members.values()) if (m.slot !== S.me.slot && m.cfg?.preset) takenBy.set(m.cfg.preset, m.name);
+    const set = (patch, keepPreset = false) => { Object.assign(cState, patch); if (!keepPreset) { delete cState.preset; delete cState.label; } app.preview(cState); renderCreator(); };
+    const presets = el('div', { class: 'presets' }, app.C.presets.map(p => {
+      const who = takenBy.get(p.preset), on = cState.preset === p.preset;
+      return el('button', { type: 'button', class: 'preset' + (on ? ' on' : ''), disabled: !!who, title: who ? `${who} picked this one` : p.label,
+        onclick: () => { cState = { ...p }; app.preview(cState); renderCreator(); } },
+        el('span', { class: 'sw' }, el('i', { style: `background:${p.shirt}` }), el('i', { style: `background:${p.hair}` }), el('i', { style: `background:${p.skin}` })),
+        el('b', { text: p.label }), who ? el('small', { text: `taken by ${who}` }) : null);
+    }));
+    const chips = (list, key) => el('div', { class: 'chips' }, list.map(([v, label]) => el('button', { type: 'button', class: cState[key] === v ? 'on' : '', text: label, onclick: () => set({ [key]: v }) })));
+    const color = (key, label) => el('label', { class: 'color' }, el('input', { type: 'color', value: cState[key] || '#ffffff', oninput: (e) => { cState[key] = e.target.value; delete cState.preset; delete cState.label; app.preview(cState); }, onchange: () => renderCreator() }), el('span', { text: label }));
+    const skins = el('div', { class: 'skins' }, SKINS.map(s => el('button', { type: 'button', class: cState.skin === s ? 'on' : '', style: `background:${s}`, title: 'Skin tone', 'aria-label': 'Skin tone', onclick: () => set({ skin: s }) })));
+    creatorEl.replaceChildren(
+      el('div', { class: 'cr-head' }, el('span', { class: 'kicker', text: 'your character' }), el('h2', { text: 'Who are you this Christmas?' })),
+      el('p', { class: 'small', text: 'Pick one, or change anything to make your own. Everyone sees your character walking around the house.' }),
+      presets,
+      el('h3', { text: 'Make it your own' }),
+      el('div', { class: 'field' }, el('span', { text: 'Outfit' }), chips(COSTUMES, 'costume')),
+      ['tiger', 'bear', 'bunny', 'cat', 'reindeer'].includes(cState.costume) ? el('div', { class: 'field' }, el('span', { text: 'Hair' }), chips([['short', 'Short'], ['long', 'Long']], 'hairStyle')) : null,
+      el('div', { class: 'field' }, el('span', { text: 'Skin' }), skins),
+      el('div', { class: 'colors' }, color('shirt', 'Top'), color('pants', 'Trousers'), color('shoes', 'Shoes'), color('hair', 'Hair'), color('eyes', 'Eyes'), color('skin', 'Skin')),
+      el('div', { class: 'row end' },
+        cCanCancel && el('button', { type: 'button', class: 'ghost', text: 'Cancel', onclick: () => closeCreator(false) }),
+        el('button', { type: 'button', class: 'primary', text: 'This is me! 🎄', onclick: () => closeCreator(true) })),
+    );
+  }
+
+  // ───────── chat + Santa mail drawer ─────────
+  const drawer = $('#drawer'), chatList = $('#chatList'), mailList = $('#mailList'), mailNote = $('#mailNote');
+  let tab = 'chat', box = 'giftee';
+  const unread = { chat: 0, giftee: 0, santa: 0 };
+  function drawerOpen() { return !drawer.classList.contains('hidden'); }
+  function openDrawer(t = tab) {
+    closeModal();
+    tab = t; drawer.classList.remove('hidden'); app.onDrawer(true);
+    if (t === 'mail' && S.room?.phase !== 'lobby' && !unread.giftee && unread.santa) box = 'santa';
+    renderTabs();
+    setTimeout(() => (t === 'chat' ? $('#chatInput') : $('#mailInput')).focus({ preventScroll: true }), 60);
+  }
+  function closeDrawer() { if (!drawerOpen()) return; drawer.classList.add('hidden'); app.onDrawer(false); document.activeElement?.blur?.(); }
+  function toggleDrawer(t) { if (drawerOpen() && tab === t) closeDrawer(); else openDrawer(t); }
+  function renderTabs() {
+    drawer.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    $('#chatPane').hidden = tab !== 'chat'; $('#mailPane').hidden = tab !== 'mail';
+    if (tab === 'chat') { unread.chat = 0; chatList.scrollTop = chatList.scrollHeight; }
+    if (tab === 'mail') { renderMail(); unread[box] = 0; }
+    badges();
+  }
+  drawer.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderTabs(); });
+  drawer.querySelectorAll('[data-box]').forEach(b => b.onclick = () => { box = b.dataset.box; unread[box] = 0; renderMail(); badges(); });
+  $('#drawerClose').onclick = closeDrawer;
+  function badges() {
+    const set = (sel, n) => { const b = $(sel); b.textContent = n > 9 ? '9+' : n || ''; b.hidden = !n; };
+    set('#badgeChat', unread.chat); set('#badgeMail', unread.giftee + unread.santa); set('#badgeHud', unread.chat + unread.giftee + unread.santa);
+    set('#badgeGiftee', unread.giftee); set('#badgeSanta', unread.santa);
+  }
+  function chatRow(msg) {
+    const m = S.members.get(msg.slot), me = msg.slot === S.me?.slot;
+    return el('div', { class: 'msg' + (me ? ' me' : '') }, el('div', { class: 'who' }, dot(m), el('b', { text: msg.name }), el('time', { text: timeOf(msg.ts) })), el('div', { class: 'text', text: msg.text }));
+  }
+  function setChat(list) { chatList.replaceChildren(...(list.length ? list.map(chatRow) : [el('p', { class: 'empty', text: 'No messages yet. Say hi! 👋' })])); chatList.scrollTop = chatList.scrollHeight; }
+  function addChat(msg) {
+    chatList.querySelector('.empty')?.remove();
+    const stick = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 60;
+    chatList.append(chatRow(msg)); while (chatList.children.length > 200) chatList.firstChild.remove();
+    if (stick || msg.slot === S.me?.slot) chatList.scrollTop = chatList.scrollHeight;
+    if (msg.slot !== S.me?.slot && !(drawerOpen() && tab === 'chat')) { unread.chat++; badges(); }
+  }
+  $('#chatForm').onsubmit = (e) => { e.preventDefault(); const i = $('#chatInput'), t = i.value.trim(); if (!t) return; app.send({ t: 'chat', text: t }); i.value = ''; };
+  function renderMail() {
+    drawer.querySelectorAll('[data-box]').forEach(b => b.classList.toggle('on', b.dataset.box === box));
+    const lobby = !S.room || S.room.phase === 'lobby', g = S.giftee;
+    $('#mailForm').hidden = lobby;
+    if (lobby) { mailNote.textContent = 'Santa mail opens after the host draws names. Then you can send anonymous notes to your giftee, and read what your own Secret Santa sends you.'; mailList.replaceChildren(); return; }
+    mailNote.textContent = box === 'giftee'
+      ? `Write to ${g ? g.name : 'your giftee'}. They will see it signed “your Secret Santa”, never your name.`
+      : 'Notes from your Secret Santa. You can write back without knowing who they are.';
+    $('#mailInput').placeholder = box === 'giftee' ? `Ask ${g ? g.name : 'them'} something sneaky…` : 'Write back to your Santa…';
+    const list = S.mail[box] || [];
+    mailList.replaceChildren(...(list.length ? list.map(mailRow) : [el('p', { class: 'empty', text: box === 'giftee' ? 'Nothing sent yet. Ask what they like!' : 'No notes from your Santa yet.' })]));
+    mailList.scrollTop = mailList.scrollHeight;
+  }
+  function mailRow(m) {
+    const who = m.mine ? 'You' : box === 'giftee' ? (S.giftee?.name || 'Your giftee') : 'Your Secret Santa 🎅';
+    return el('div', { class: 'msg' + (m.mine ? ' me' : ' santa') }, el('div', { class: 'who' }, el('b', { text: who }), el('time', { text: timeOf(m.ts) })), el('div', { class: 'text', text: m.text }));
+  }
+  function setMail() { renderMail(); }
+  function addMail(b, msg) {
+    if (drawerOpen() && tab === 'mail' && box === b) { mailList.querySelector('.empty')?.remove(); mailList.append(mailRow(msg)); mailList.scrollTop = mailList.scrollHeight; }
+    else if (!msg.mine) { unread[b]++; badges(); }
+  }
+  $('#mailForm').onsubmit = (e) => { e.preventDefault(); const i = $('#mailInput'), t = i.value.trim(); if (!t) return; app.send({ t: 'mail', box, text: t }); i.value = ''; };
+
+  // ───────── modal sheets ─────────
+  const modal = $('#modal'), sheet = $('#sheet');
+  let modalKind = null, modalId = null, modalRefresh = null;
+  function openModal(kind, build, id = null) {
+    modalKind = kind; modalId = id; modalRefresh = build;
+    sheet.replaceChildren(...[].concat(build()));
+    modal.classList.remove('hidden');
+  }
+  function refreshModal(kind) { if (modalKind === kind && modalRefresh) sheet.replaceChildren(...[].concat(modalRefresh())); }
+  function closeModal() { if (!modalKind) return; modal.classList.add('hidden'); modalKind = modalId = modalRefresh = null; }
+  modal.addEventListener('pointerdown', (e) => { if (e.target === modal) closeModal(); });
+  const closeX = () => el('button', { class: 'x', type: 'button', 'aria-label': 'Close', text: '✕', onclick: closeModal });
+
+  // ───────── house panel ─────────
+  function openHouse() { openModal('house', buildHouse); }
+  function buildHouse() {
+    const r = S.room, me = S.me, lobby = r.phase === 'lobby';
+    const link = app.inviteLink();
+    const people = [...S.members.values()].sort((a, b) => a.slot - b.slot).map(m => el('li', { class: m.online ? 'on' : '' },
+      dot(m), el('span', { class: 'nm', text: m.name + (m.slot === me.slot ? ' (you)' : '') }),
+      m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
+      m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
+      m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
+      el('span', { class: 'status', text: m.online ? 'here' : 'away' }),
+      me.admin && lobby && m.slot !== me.slot ? confirmBtn('Remove', 'Sure?', () => app.send({ t: 'kick', slot: m.slot }), 'tiny ghost') : null));
+    const share = async () => {
+      const text = `Join our Secret Santa house "${r.title}" 🎄 ${link}`;
+      if (navigator.share) { try { await navigator.share({ title: r.title, text, url: link }); return; } catch {} }
+      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    };
+    const copy = async () => { try { await navigator.clipboard.writeText(link); app.toast('Invite link copied 🎄'); } catch { app.toast(link); } };
+    const facts = el('div', { class: 'facts' },
+      r.budget ? el('span', {}, '🎁 ', el('b', { text: r.budget })) : null,
+      r.exchangeAt ? el('span', {}, '📅 gifts ', el('b', { text: app.dateText(r.exchangeAt) })) : null,
+      r.revealAt ? el('span', {}, '🎉 reveal ', el('b', { text: app.dateText(r.revealAt) })) : null);
+    const out = [closeX(), el('span', { class: 'kicker', text: `hosted by ${r.host}` }), el('h2', { text: r.title }), facts,
+      el('div', { class: 'invite' }, el('input', { readonly: true, value: link, onfocus: (e) => e.target.select() }), el('button', { type: 'button', text: 'Copy', onclick: copy }), el('button', { type: 'button', class: 'green', text: 'Share', onclick: share })),
+      el('h3', { text: `People (${S.members.size}/10)` }), el('ul', { class: 'people' }, people)];
+    if (me.admin) {
+      const n = S.members.size, box2 = el('div', { class: 'host-box' }, el('h3', { text: 'Host controls' }));
+      if (lobby) box2.append(el('p', { class: 'small', text: n < 3 ? `You need at least 3 people to draw names (now ${n}). Share the invite link!` : 'When everyone is in, draw names. Each person secretly gets one giftee. You play too, and you won\'t see the list either.' }),
+        n >= 3 ? confirmBtn(`Draw names for ${n} people`, 'Tap again: nobody new can join after this', () => { app.send({ t: 'draw' }); closeModal(); }, 'primary') : el('button', { class: 'primary', disabled: true, text: 'Draw names' }));
+      if (r.phase === 'drawn') box2.append(el('p', { class: 'small', text: r.revealAt ? `The reveal happens by itself at ${app.dateText(r.revealAt)}, or press the button.` : 'When gifts are exchanged, press reveal: everyone watches who had whom.' }),
+        el('div', { class: 'row' }, confirmBtn('Reveal everyone now 🎉', 'Tap again to reveal', () => { app.send({ t: 'reveal' }); closeModal(); }, 'primary'),
+          confirmBtn('Redraw names', 'Tap again: everyone gets a new giftee', () => app.send({ t: 'undraw' }), 'ghost')),
+        el('p', { class: 'small', text: 'Redraw takes the house back to the waiting stage, so people can join or be removed. Then draw again.' }));
+      if (r.phase === 'revealed') box2.append(el('p', { class: 'small', text: 'Everyone has seen the reveal. Want another round with the same people?' }), confirmBtn('Start a new round', 'Tap again to go back to drawing', () => app.send({ t: 'undraw' }), 'ghost'));
+      const ti = el('input', { value: r.title, maxlength: 40 }), bu = el('input', { value: r.budget || '', maxlength: 30, placeholder: 'e.g. ₹500' });
+      const ex = el('input', { type: 'date', value: r.exchangeAt ? r.exchangeAt.slice(0, 10) : '' }), rv = el('input', { type: 'datetime-local', value: r.revealAt || '' });
+      box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }); app.toast('Saved'); } },
+        el('label', {}, el('span', { text: 'House name' }), ti), el('label', {}, el('span', { text: 'Gift budget' }), bu),
+        el('label', {}, el('span', { text: 'Gift exchange day' }), ex), el('label', {}, el('span', { text: 'Automatic reveal (optional)' }), rv),
+        el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })));
+      out.push(box2);
+    }
+    out.push(el('div', { class: 'row me' },
+      el('button', { type: 'button', class: 'ghost', text: 'Change my character', onclick: () => { closeModal(); app.openCreator(); } }),
+      r.phase === 'revealed' ? el('button', { type: 'button', class: 'ghost', text: 'Watch the reveal again', onclick: () => { closeModal(); app.replayReveal(); } }) : null,
+      el('button', { type: 'button', class: 'ghost', text: 'Sign out', onclick: async () => { await post('/auth/logout'); location.href = '/'; } })));
+    return out;
+  }
+
+  // ───────── stockings & wishlists ─────────
+  function openStockings(focusSlot = null) { openModal('stockings', () => buildStockings(focusSlot)); }
+  function buildStockings(focusSlot) {
+    const me = mine(), g = S.giftee && S.room.phase !== 'lobby' ? S.giftee.slot : null;
+    const ta = el('textarea', { rows: 4, maxlength: 600, placeholder: 'Things you would love: books, sizes, colours, snacks… and things you DON\'T want.', value: me?.wish || '' });
+    const saved = el('span', { class: 'small' });
+    const items = [...S.members.values()].filter(m => m.slot !== S.me.slot).sort((a, b) => (b.slot === g) - (a.slot === g) || a.slot - b.slot).map(m => el('li', { class: (m.slot === g ? 'giftee' : '') + (m.slot === focusSlot ? ' focus' : '') },
+      el('div', { class: 'who' }, dot(m), el('b', { text: m.name }), m.slot === g ? el('span', { class: 'tag', text: '🎁 your giftee' }) : null),
+      el('p', { class: m.wish ? '' : 'empty', text: m.wish || 'Nothing in this stocking yet.' })));
+    const out = [closeX(), el('span', { class: 'kicker', text: 'stockings on the mantel' }), el('h2', { text: 'Wishlists' }),
+      el('div', { class: 'mywish' }, el('h3', { text: 'Your stocking' }), ta,
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: 'Save my wishlist', onclick: () => { app.send({ t: 'wish', text: ta.value }); saved.textContent = 'Saved ✓'; } }), saved)),
+      el('ul', { class: 'wishes' }, items)];
+    if (focusSlot !== null) setTimeout(() => sheet.querySelector('li.focus')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
+    return out;
+  }
+  function wishChanged(slot) { if (modalKind === 'stockings' && slot !== S.me.slot) refreshModal('stockings'); }
+
+  // ───────── hints, tasks, notes ─────────
+  function dropForm(spot, preset = {}) {
+    const st = { kind: preset.kind || 'hint', to: preset.to ?? (S.giftee && S.room.phase !== 'lobby' ? S.giftee.slot : 'all'), text: preset.text || '', santa: preset.santa ?? !!(S.giftee && S.room.phase !== 'lobby'), private: preset.private ?? false };
+    const build = () => {
+      const isGiftee = S.giftee && S.room.phase !== 'lobby' && st.to === S.giftee.slot;
+      if (!isGiftee) st.santa = false;
+      if (st.to === 'all') st.private = false;
+      const kinds = el('div', { class: 'seg' }, [['hint', 'Hint ?'], ['task', 'Task !'], ['note', 'Note']].map(([k, l]) => el('button', { type: 'button', class: st.kind === k ? 'on' : '', text: l, onclick: () => { st.kind = k; refreshModal('dropForm'); } })));
+      const to = el('select', { onchange: (e) => { st.to = e.target.value === 'all' ? 'all' : +e.target.value; refreshModal('dropForm'); } },
+        el('option', { value: 'all', text: 'Everyone', selected: st.to === 'all' }),
+        [...S.members.values()].filter(m => m.slot !== S.me.slot).map(m => el('option', { value: m.slot, selected: st.to === m.slot, text: m.name + (S.giftee && S.room.phase !== 'lobby' && S.giftee.slot === m.slot ? ' 🎁 (your giftee)' : '') })));
+      const text = el('textarea', { rows: 3, maxlength: 280, value: st.text, placeholder: st.kind === 'hint' ? 'A clue about your gift… (“It\'s something you can wear”)' : st.kind === 'task' ? 'A fun task… (“Send a selfie in a Santa hat to the chat”)' : 'A little note…', oninput: (e) => { st.text = e.target.value; } });
+      const help = { hint: 'Hints are clues. Sign them as Santa to stay secret.', task: 'Tasks are little dares. When they do it, you confirm and they get a ⭐.', note: 'Notes are just messages pinned in the house.' }[st.kind];
+      return [closeX(), el('span', { class: 'kicker', text: `leave a ${st.kind} in the house` }), el('h2', { text: st.kind === 'hint' ? 'Drop a hint' : st.kind === 'task' ? 'Set a task' : 'Pin a note' }),
+        kinds, el('p', { class: 'small', text: help }),
+        el('label', { class: 'field' }, el('span', { text: 'For' }), to),
+        el('label', { class: 'field' }, el('span', { text: 'Says' }), text),
+        el('div', { class: 'field' }, el('span', { text: 'Signed' }), el('div', { class: 'seg' },
+          el('button', { type: 'button', class: !st.santa ? 'on' : '', text: `Me (${S.me.name})`, onclick: () => { st.santa = false; refreshModal('dropForm'); } }),
+          el('button', { type: 'button', class: st.santa ? 'on' : '', disabled: !isGiftee, title: isGiftee ? '' : 'Only for your own giftee', text: 'Your Secret Santa 🎅', onclick: () => { st.santa = true; refreshModal('dropForm'); } }))),
+        st.to !== 'all' ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: st.private, onchange: (e) => { st.private = e.target.checked; } }), el('span', { text: 'Only they can see it' })) : null,
+        st.santa ? el('p', { class: 'small warn', text: 'Signed as Santa: nobody (not even the host) sees it was you. Careful what you write!' }) : null,
+        el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: 'Pick another spot', onclick: () => { closeModal(); app.beginDrop(); } }),
+          el('button', { type: 'button', class: 'primary', text: 'Put it there', onclick: () => {
+            if (!st.text.trim()) { text.focus(); return; }
+            app.send({ t: 'drop', kind: st.kind, to: st.to, text: st.text, santa: st.santa, private: st.private, L: spot.L, x: spot.x, z: spot.z });
+            closeModal(); app.toast(st.santa ? '🎅 Dropped. Nobody saw a thing…' : 'Dropped in the house 📌');
+          } }))];
+    };
+    openModal('dropForm', build);
+  }
+  function dropView(d) {
+    const build = () => {
+      const cur = S.drops.get(d.id); if (!cur) return [closeX(), el('p', { text: 'This was removed.' })];
+      const forMe = cur.to === 'all' || cur.to === S.me.slot, task = cur.kind === 'task';
+      const from = cur.santa ? (cur.mine ? 'You, signed as Secret Santa 🎅' : 'Your Secret Santa 🎅') : cur.mine ? 'You' : cur.from;
+      const to = cur.to === 'all' ? 'everyone' : cur.to === S.me.slot ? 'you' : app.nameOf(cur.to);
+      const status = !task ? null : cur.status === 'open' ? 'Not done yet' : cur.status === 'done' ? `${cur.doer} says it's done. Waiting for ${cur.mine ? 'you' : 'the author'} to check.` : `Done by ${cur.doer} ⭐`;
+      const acts = [];
+      if (task && cur.status === 'open' && forMe && !cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: 'I did it ✔', onclick: () => app.send({ t: 'dropDone', id: cur.id }) }));
+      if (task && cur.status === 'done' && cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: `Yes, ${cur.doer} did it ⭐`, onclick: () => app.send({ t: 'dropOk', id: cur.id }) }), el('button', { type: 'button', class: 'ghost', text: 'Not yet', onclick: () => app.send({ t: 'dropNo', id: cur.id }) }));
+      if (cur.mine || S.me.admin) acts.push(confirmBtn('Remove', 'Tap again to remove', () => { app.send({ t: 'dropDel', id: cur.id }); closeModal(); }, 'ghost'));
+      if (cur.santa && !cur.mine && S.room.phase !== 'lobby') acts.push(el('button', { type: 'button', class: 'ghost', text: 'Reply to my Santa', onclick: () => { closeModal(); openDrawer('mail'); box = 'santa'; renderMail(); } }));
+      return [closeX(), el('span', { class: 'kicker', text: `${cur.kind}${cur.private ? ' · just for ' + to : ' for ' + to}` }), el('h2', { text: `From ${from}` }),
+        el('p', { class: 'droptext', text: cur.text }), status ? el('p', { class: 'small status ' + cur.status, text: status }) : null,
+        el('div', { class: 'row end' }, acts)];
+    };
+    openModal('dropView', build, d.id);
+  }
+  function dropChanged(d) {
+    if (modalKind === 'dropView' && modalId === d.id) { if (d.deleted) closeModal(); else refreshModal('dropView'); }
+  }
+
+  // ───────── HUD buttons ─────────
+  $('#chatBtn').onclick = () => toggleDrawer('chat');
+  $('#houseBtn').onclick = () => (modalKind === 'house' ? closeModal() : openHouse());
+  $('#stockBtn').onclick = () => (modalKind === 'stockings' ? closeModal() : openStockings());
+  $('#dropBtn').onclick = () => { if (app.isPlacing()) { app.cancelDrop(); app.toast('Cancelled'); } else app.beginDrop(); };
+  $('#gifteeChip').onclick = () => S.giftee && openStockings(S.giftee.slot);
+
+  function renderMembers() { refreshModal('house'); if (modalKind === 'stockings') refreshModal('stockings'); }
+  function renderRoom() { refreshModal('house'); if (tab === 'mail') renderMail(); badges(); }
+
+  return {
+    gate, hideGate, creator,
+    openDrawer, closeDrawer, toggleDrawer, drawerOpen, drawerTab: () => tab,
+    setChat, addChat, setMail, addMail,
+    openHouse, openStockings, wishChanged, dropForm, dropView, dropChanged,
+    renderMembers, renderRoom,
+    modalOpen: () => !!modalKind || !creatorEl.classList.contains('hidden') || !gateEl.classList.contains('hidden'),
+    closeTop: () => { if (modalKind) { closeModal(); return true; } if (drawerOpen()) { closeDrawer(); return true; } if (!creatorEl.classList.contains('hidden') && cCanCancel) { closeCreator(false); return true; } return false; },
+    closeAll: () => { closeModal(); closeDrawer(); },
+  };
+}

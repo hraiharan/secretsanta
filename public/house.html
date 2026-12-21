@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Secret Santa House</title>
+<meta name="theme-color" content="#dfeaf3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
+<link rel="stylesheet" href="/house.css?v=2">
+<script type="importmap">{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}</script>
+</head>
+<body>
+<div id="bgDay"></div><div id="bgNight"></div>
+<canvas id="scene" aria-label="A snowy two-storey house where everyone's characters walk around"></canvas>
+<div id="bubbles"></div>
+
+<header id="hud" class="hidden">
+  <div class="brand"><span class="kicker">secret santa house <i id="net" title="connection"></i></span><b id="hudName"></b><span id="floorTag"></span></div>
+  <div class="status">
+    <span id="phaseChip" class="chip"></span>
+    <button id="gifteeChip" class="chip giftee" hidden title="Your giftee's wishlist"></button>
+  </div>
+  <div class="right">
+    <button id="stockBtn" class="icon" title="Stockings & wishlists" aria-label="Stockings and wishlists">🧦</button>
+    <button id="dropBtn" class="icon" title="Leave a hint, task or note anywhere" aria-label="Leave a hint, task or note">📌</button>
+    <button id="chatBtn" class="icon" title="Chat (C)" aria-label="Chat">💬<i class="badge" id="badgeHud" hidden></i></button>
+    <button id="houseBtn" class="icon" title="People, invite link, host controls" aria-label="House">🏠</button>
+    <button id="mute" class="icon" aria-label="Sound on" title="Sound">♪</button>
+  </div>
+</header>
+
+<button id="prompt" class="hidden" aria-label="Use"><span id="promptKey">E</span><span id="promptLabel"></span></button>
+<div id="hint" class="hidden"></div>
+<div id="toast" class="hidden" role="status"></div>
+<div id="caption" class="hidden" aria-live="polite"></div>
+<button id="skipShow" class="hidden">Skip ⏭</button>
+<div id="stick" class="hidden" aria-hidden="true"><div id="knob"></div></div>
+
+<aside id="card" class="hidden" role="dialog" aria-live="polite">
+  <span class="kicker" id="cardKicker"></span>
+  <h2 id="cardTitle"></h2>
+  <p id="cardText"></p>
+  <p id="cardSign" hidden></p>
+  <div class="card-btns"><button id="cardBtn2" class="alt" hidden></button><button id="cardBtn">OK</button></div>
+</aside>
+
+<aside id="drawer" class="hidden" aria-label="Chat">
+  <header>
+    <div class="tabs">
+      <button data-tab="chat" class="on">Group chat <i class="badge" id="badgeChat" hidden></i></button>
+      <button data-tab="mail">Santa mail 🎅 <i class="badge" id="badgeMail" hidden></i></button>
+    </div>
+    <button id="drawerClose" class="x" aria-label="Close chat">✕</button>
+  </header>
+  <div id="chatPane" class="pane">
+    <div class="msgs" id="chatList"></div>
+    <form class="composer" id="chatForm"><input id="chatInput" placeholder="Say something to the house…" maxlength="300" autocomplete="off"><button type="submit">Send</button></form>
+  </div>
+  <div id="mailPane" class="pane" hidden>
+    <div class="subtabs">
+      <button data-box="giftee" class="on">To my giftee <i class="badge" id="badgeGiftee" hidden></i></button>
+      <button data-box="santa">From my Santa <i class="badge" id="badgeSanta" hidden></i></button>
+    </div>
+    <p class="mail-note" id="mailNote"></p>
+    <div class="msgs" id="mailList"></div>
+    <form class="composer" id="mailForm"><input id="mailInput" placeholder="Write an anonymous note…" maxlength="500" autocomplete="off"><button type="submit">Send</button></form>
+  </div>
+</aside>
+
+<aside id="creator" class="hidden" aria-label="Character maker"></aside>
+<div id="modal" class="hidden"><div id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<section id="gate"><div id="gateCard" class="gate-card"><span class="kicker">a Secret Santa house</span><h1>Opening the door…</h1><p class="sub">Building the house…</p></div></section>
+
+<noscript><p class="noscript">This house needs JavaScript turned on.</p></noscript>
+<script src="/content.js?v=1"></script>
+<script type="module" src="/house.js?v=2"></script>
+</body>
+</html>
