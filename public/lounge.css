@@ -114,6 +114,32 @@
 .sh-item[data-id=trail] .sh-pic { background: linear-gradient(#2b3467, #56639f); }
 .sh-item[data-id=pet] .sh-pic { background: linear-gradient(#bfe4f5, #f2fbff); }
 .sh-item[data-id=wish] .sh-pic { background: #d5f0f3; }
+.sh-pic svg { transform-origin: 50% 60%; }
+[data-id=floss] .sh-pic { background: linear-gradient(#ffd9a0, #ffeccb); }
+[data-id=robot] .sh-pic { background: linear-gradient(#5b4b8a, #8d7fc0); }
+[data-id=angel] .sh-pic { background: linear-gradient(#c3d7ee, #e6eff9); }
+[data-id=rug] .sh-pic { background: linear-gradient(#c79a68, #dcb584); }
+[data-id=lights] .sh-pic { background: linear-gradient(#28305e, #47538f); }
+[data-id=tree] .sh-pic { background: linear-gradient(#cfe4f2, #f7fbff); }
+.is-shop h3 { margin: 18px 2px 8px; font: 700 26px/1 Caveat, cursive; }
+.sh-do { min-height: 44px; border-radius: 22px; background: #ffe6a0; color: #5b3a0a; font: 600 16px Fredoka, sans-serif; }
+
+/* your corner by the bonfire: a low sheet, so you see what you are choosing */
+#popup:has(.is-corner) { background: none; place-items: end center; }
+.dr-box.is-corner { width: min(470px, 100%); box-shadow: 0 14px 44px rgba(20, 10, 5, .5); }
+.is-corner header { gap: 10px; } .is-corner header h2 { flex: 1; }
+.co-rows { display: grid; gap: 8px; }
+.co-row { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 7px 12px 7px 7px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1.5px #ecdcbc inset; }
+.co-row .sh-pic { grid-row: span 1; height: 48px; margin: 0; border-radius: 12px; } .co-row .sh-pic svg { height: 44px; }
+.co-row strong { font: 600 16px/1.2 Fredoka, sans-serif; }
+.co-row .sh-buy { min-width: 108px; padding: 0 14px; }
+.co-looks { display: flex; gap: 6px; }
+.co-looks button { position: relative; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--c, #efe4cd); box-shadow: 0 0 0 1.5px rgba(60, 34, 12, .25) inset; }
+.co-looks button::before { content: ''; position: absolute; inset: -4px -3px; }
+.co-looks button.on { box-shadow: 0 0 0 3px #fff inset, 0 0 0 3px #1f4d3f; }
+.co-looks .off { font: 600 13px Fredoka, sans-serif; color: #6b5a42; } .co-looks .off.on { background: #1f4d3f; color: #fff6e0; }
+@media (max-width: 420px) { .co-row { grid-template-columns: 52px minmax(0, 1fr); } .co-row > :last-child { grid-column: 1 / -1; } .co-looks { justify-content: space-between; } .co-looks button { width: 44px; height: 40px; border-radius: 20px; } .co-row .sh-pic { height: 38px; } .co-row .sh-pic svg { height: 36px; } }
+@media (max-height: 500px) { #popup:has(.is-corner) { place-items: end; } .dr-box.is-corner { width: min(400px, 60vw); } .is-corner .ghost { min-height: 40px; margin-top: 8px; } }
 .sh-pic .steam path { fill: none; stroke: #c9a56b; stroke-width: 2.6; stroke-linecap: round; opacity: .7; }
 .sh-tag { max-width: 90%; padding: 6px 16px; border-radius: 20px; background: linear-gradient(180deg, #fff0bd, #f1bf4d 55%, #dc9d2c); color: #3b2208; box-shadow: 0 0 0 1.5px #fff6da inset, 0 3px 10px rgba(120, 76, 10, .4); font: 600 17px Fredoka, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-item strong { font: 600 16px/1.2 Fredoka, sans-serif; }
@@ -131,4 +157,4 @@
 @keyframes coin-still { 0%, 80% { opacity: 1; } }
 
 /* the joystick and the round buttons make room while you play */
-body.piano-open #stick, body.piano-open #hint, body.piano-open #liftBtn { visibility: hidden; }
+body.piano-open #stick, body.piano-open #hint, body.piano-open :is(#liftBtn, #moveBtn, #moves) { visibility: hidden; }

@@ -3,7 +3,7 @@
 A playable Secret Santa game: a snowy two-storey house built in code (Three.js), where up to 10 friends walk around as
 little characters. The host signs in with Google, builds a house and shares one link. Everyone picks or designs a
 character, chats on the garden bench, writes a wishlist on their stocking, and leaves hints and tasks for their giftee in
-the house or the garden. A poster board in the garden lists them all. The host presses **Draw names**; each person secretly gets one giftee. On reveal day night falls, the tree lights
+the house or the garden (up to 3 tasks each, hints have no limit). A poster board in the garden lists them all. The host presses **Draw names**; each person secretly gets one giftee. On reveal day night falls, the tree lights
 up and every Santa walks over to their giftee.
 
 Outside the garden gate there is a plaza with a huge wishing fountain, and next to it the tower: a cosy **common room** on the
@@ -52,7 +52,7 @@ The birthday game this came from is kept in `versions/birthday-final/`.
 | Page | File |
 |---|---|
 | Home: sign in, your houses, build a house | `public/index.html`, `home.js`, `home.css` |
-| The house game | `public/house.html`, `house.js` (3D + game), `ui.js` (panels), `people.js` (the characters in five styles: Storybook, Anime, Clay film, Folded paper, Knitted doll), `plaza.js` (fountain), `annex.js` (the common room building and the games tower, seen from the garden), `lounge.js` and `tv.js` (inside the common room), `stargaze.js` (the star deck next to the upstairs terrace and its night sky), `tower.js`, `floors.js` and `lift.js` (the eight floors), `arch.js`, `surfaces.js` and `kit3d.js` (the building kit), `games.js` (game panel), `stage.js` (engine for the 3D games), `play/` (one screen per game), `house.css`, `content.js` (text + characters) |
+| The house game | `public/house.html`, `house.js` (3D + game), `ui.js` (panels), `people.js` (the characters in five styles: Storybook, Anime, Clay film, Folded paper, Knitted doll), `plaza.js` (fountain), `annex.js` (the common room building and the games tower, seen from the garden), `lounge.js` and `tv.js` (inside the common room), `stargaze.js` and `aurora.js` (the star deck next to the upstairs terrace, its night sky and the northern lights), `tower.js`, `floors.js` and `lift.js` (the eight floors), `arch.js`, `surfaces.js` and `kit3d.js` (the building kit), `games.js` (game panel), `stage.js` (engine for the 3D games), `play/` (one screen per game), `house.css`, `content.js` (text + characters) |
 
 ## Run it on your computer
 Needs [Node.js](https://nodejs.org) 20 or newer and an internet connection (Three.js and fonts load from a CDN).

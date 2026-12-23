@@ -1,10 +1,11 @@
 // The star deck: a round platform of boards, steel and glass beside the upstairs terrace, and what you see when you sit down there.
 // buildDeck() is used twice: for the real deck next to the house, and for the bit of it around you while you look at the sky.
-// The sky is a real one: the winter stars at their true places, looking south late on a December evening.
+// The sky is a real one: the winter stars at their true places, looking south late on a December evening. The northern lights (aurora.js) dance in it.
 import * as THREE from 'three';
 import { el } from './ui.js?v=24';
 import { batch, bakeChar, dispose } from './kit3d.js?v=24';
 import { part } from './play/kit.js?v=24';
+import { createAurora } from './aurora.js?v=24';
 import './arch.js?v=24';                                                  // it brings the glass for the railing
 
 const WOOD = '#9a6a45', PLANK = ['#a8764e', '#9c6c46', '#b07f56', '#a2714a'], DARK = '#4d3223', SNOW = '#f4f8fc', BRASS = '#d9a441', RED = '#c8373b', GREEN = '#2f6b5c', TAU = Math.PI * 2;
@@ -60,11 +61,34 @@ function milky(l, b, out) {                                      // a place in t
   const D = Math.PI / 180, g = 27.128 * D, k = (122.932 - l) * D, bb = b * D, sd = Math.sin(bb) * Math.sin(g) + Math.cos(bb) * Math.cos(g) * Math.cos(k), a = 192.859 * D + Math.atan2(Math.cos(bb) * Math.sin(k), Math.sin(bb) * Math.cos(g) - Math.cos(bb) * Math.sin(g) * Math.cos(k));
   return skyDir(a / D / 15, Math.asin(sd) / D, out);
 }
+const MOON = new THREE.Vector3(Math.sin(1.15), 0.44, -Math.cos(1.15)).normalize(), MOON_R = 0.041;      // where the moon stands, and how big it is (radians)
+// a crescent moon, worked out dot by dot like a real ball in the sunlight: grey seas, shallow craters, a soft edge to the night side. The dark part is
+// nearly the sky itself, with a breath of light from the earth on it, and the glow lies over all of it. cloud = the soft noise of the sky.
+function drawMoon(cloud, W) {
+  const R = MOON_R * 235 / 64 * W, cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = W; const im = g.createImageData(W, W), d = im.data, r = dice(911); r();
+  const sun = new THREE.Vector3(0.84, -0.42, -0.36).normalize(), ball = () => { const a = r() * TAU, q = Math.sqrt(r()) * 0.94; return [Math.cos(a) * q, Math.sin(a) * q, Math.sqrt(1 - q * q)]; }, ss = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  const pits = Array.from({ length: 80 }, () => [...ball(), 0.03 + r() * r() * 0.07]), seas = [[-0.3, 0.42, 0.4], [0.24, 0.36, 0.27], [0.45, 0.08, 0.27], [0.7, 0.24, 0.17], [-0.5, 0, 0.42], [0.42, -0.3, 0.24], [-0.14, -0.4, 0.26]];
+  for (let j = 0, i = 0; j < W; j++) for (let k = 0; k < W; k++, i += 4) {
+    const x = (k + 0.5 - W / 2) / R, y = (W / 2 - j - 0.5) / R, l = Math.hypot(x, y), edge = clamp((1 - l) * R + 0.5, 0, 1); let A = 0, skin = 1;
+    if (edge > 0) {
+      const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)); let nx = x, ny = y, nz = z, sea = 0;
+      for (const [a, b, q] of seas) sea = Math.max(sea, ss(q * 1.3, q * 0.45, Math.hypot(x - a, y - b) + (cloud(x + 3, y + 3, 2, 4) - 0.5) * 0.32));
+      for (const [a, b, c, q] of pits) { const u = x - a, v = y - b, w = z - c, e = Math.sqrt(u * u + v * v + w * w) / q; if (e > 1.5 || e < 1e-4) continue; const h = (e < 1 ? Math.sin(e * Math.PI) * 0.15 : -Math.sin((e - 1) * TAU) * 0.05) / (e * q); nx -= u * h; ny -= v * h; nz -= w * h; }        // the floor of a crater bends inwards, its rim outwards
+      const n = 1 / Math.hypot(nx, ny, nz), flat = x * sun.x + y * sun.y + z * sun.z, sunny = ss(-0.02, 0.3, flat + ((nx * sun.x + ny * sun.y + nz * sun.z) * n - flat) * 0.7);
+      skin = (1 + (cloud(x + 7, y + 5, z, 6) - 0.5) * 0.22) * (1 - sea * 0.3) * (0.72 + 0.28 * sunny); A = edge * (sunny + (1 - sunny) * 0.07 * (1.1 - sea * 0.6));
+    }
+    // the glow: strongest beside the bright side, gone well before the edge of the picture
+    const far = ss(0, 0.75, 1 - l / (W / 2 / R)), G = (0.36 * Math.exp(-Math.hypot(x - sun.x * 0.92, y - sun.y * 0.92) * 1.9) + 0.13 * Math.exp(-l * 0.6)) * far, a = A + G * (1 - A);
+    [[255, 226], [247, 226], [228, 246]].forEach(([q, h], m) => { d[i + m] = a > 0 ? (Math.min(255, q * skin) * A + h * G * (1 - A)) / a : h; }); d[i + 3] = clamp(a * 255 + (a > 0.004 ? Math.random() - 0.5 : 0), 0, 255);
+  }
+  g.putImageData(im, 0, 0); return cv;
+}
 const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // app: { renderer, makeChar(look, i), lite, reduced, people() → [{ key, look, hat, x, z }], me() → { x, z }, deck: { x, z }, getUp(), chat(), toast(text), chime(), found() , now() }
 export function createStargaze(app) {
   let on = false, S = null, yaw = 0, pitch = 0, vy = 0, vp = 0, glide = null, held = null, at = 0, lit = null, litT = 0, crew = new Map(), nextFall = null, eye = new THREE.Vector3();
+  const calm = { dir: null, k: 0 }, NIGHT = new THREE.Color('#93a6ee'), GREEN_AIR = new THREE.Color('#5fe8ac'), ease = (v) => { const k = clamp(v, 0, 1); return k * k * (3 - 2 * k); };
   const KEY = 'ss-stars', known = new Set((() => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } })().filter(id => SHAPES.some(s => s.id === id)));
 
   // ───────── the screen: get up, chat, and which picture to look for ─────────
@@ -84,7 +108,7 @@ export function createStargaze(app) {
   // ───────── building the sky (the first time somebody sits down) ─────────
   function build() {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(66, 1, 0.1, 400), r = dice(77), V = new THREE.Vector3();
-    scene.add(new THREE.HemisphereLight('#93a6ee', '#1a2148', 1.25)); const moonL = new THREE.DirectionalLight('#c2d0ff', 1.5); moonL.position.set(6, 6, -3); scene.add(moonL); const lamp = new THREE.PointLight('#ffb566', 7, 9, 1.8); lamp.position.set(0.6, 1.5, 2.4); scene.add(lamp);
+    const air = new THREE.HemisphereLight('#93a6ee', '#1a2148', 1.25); scene.add(air); const moonL = new THREE.DirectionalLight('#c2d0ff', 1.5); moonL.position.set(6, 6, -3); scene.add(moonL); const lamp = new THREE.PointLight('#ffb566', 7, 9, 1.8); lamp.position.set(0.6, 1.5, 2.4); scene.add(lamp);
     // the dome: dark above, lighter towards the snow, with the Milky Way worked out for every dot of it (so there are no seams and no stripes)
     const W = app.lite ? 1024 : 1536, H = W / 2, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), px = g.createImageData(W, H), d = px.data;
     const GX = milky(0, 0, new THREE.Vector3()), GY = milky(90, 0, new THREE.Vector3()), GZ = milky(0, 90, new THREE.Vector3()), RAMP = [[0, 22, 30, 84], [0.05, 60, 76, 140], [0.13, 38, 50, 112], [0.3, 20, 28, 74], [0.6, 10, 15, 46], [1, 6, 9, 30]];
@@ -106,7 +130,7 @@ export function createStargaze(app) {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 32), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, toneMapped: false })); dome.renderOrder = -5; scene.add(dome);
     // the stars: a few thousand small ones (more of them along the Milky Way), and the ones of the pictures at their real places
     const P = [], C = [], A = [], col = new THREE.Color(), star = (d, size, c, bright) => { P.push(d.x * 250, d.y * 250, d.z * 250); col.set(c); C.push(col.r, col.g, col.b); A.push(size, r() * TAU, bright); };
-    for (let i = 0; i < (app.lite ? 2300 : 3400); i++) { if (i % 3 === 0) milky(95 + r() * 150, ((r() + r() + r()) / 1.5 - 1) * 12, V); else { const y = r(), a = r() * TAU, q = Math.sqrt(1 - y * y); V.set(Math.cos(a) * q, y, Math.sin(a) * q); } if (V.y < 0.03) continue; const k = Math.pow(r(), 5); star(V, 1.45 + k * 2.4, [N, B, N, Y, B, O][i % 6], 0.34 + r() * 0.3 + k * 0.36); }
+    for (let i = 0; i < (app.lite ? 2300 : 3400); i++) { if (i % 3 === 0) milky(95 + r() * 150, ((r() + r() + r()) / 1.5 - 1) * 12, V); else { const y = r(), a = r() * TAU, q = Math.sqrt(1 - y * y); V.set(Math.cos(a) * q, y, Math.sin(a) * q); } if (V.y < 0.03) continue; const k = Math.pow(r(), 5); star(V, 1.45 + k * 2.4, [N, B, N, Y, B, O][i % 6], (0.34 + r() * 0.3 + k * 0.36) * (V.angleTo(MOON) > MOON_R * 1.1 ? 1 : 0)); }       // none of them shines through the moon
     const mid = new Map(), dirs = new Map(); for (const s of SHAPES) { const l = s.stars.map(([ra, dec]) => skyDir(ra, dec)); dirs.set(s.id, l); mid.set(s.id, l.slice(0, 7).reduce((a, d) => a.add(d), new THREE.Vector3()).normalize()); s.stars.forEach(([, , m, c], i) => star(l[i], 2.5 + Math.max(0, 4.4 - m) * 1.15, c, 1)); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sg.setAttribute('tint', new THREE.Float32BufferAttribute(C, 3)); sg.setAttribute('a', new THREE.Float32BufferAttribute(A, 3));
     const sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, uniforms: { t: { value: 0 }, px: { value: 1 }, still: { value: app.reduced ? 0 : 1 } },
@@ -118,9 +142,8 @@ export function createStargaze(app) {
       const l = dirs.get(s.id), pos = [], idx = []; for (const [i, j] of s.lines) { const a = l[i], b = l[j], gap = Math.min(0.32, 0.022 / a.angleTo(b)), p = a.clone().lerp(b, gap).normalize().multiplyScalar(240), q = b.clone().lerp(a, gap).normalize().multiplyScalar(240), n = p.clone().cross(q).normalize().multiplyScalar(0.36), k = pos.length / 3; pos.push(...p.clone().add(n), ...p.clone().sub(n), ...q.clone().add(n), ...q.clone().sub(n)); idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); lg.setIndex(idx); const m = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: '#ffe3a1', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = -3; m.visible = false; scene.add(m); lines.set(s.id, m);
     }
-    // the moon, a thin one, so that it does not outshine the stars
-    const mc = document.createElement('canvas'); mc.width = mc.height = 256; { const q = mc.getContext('2d'), h = q.createRadialGradient(128, 128, 30, 128, 128, 126); h.addColorStop(0, 'rgba(190,205,255,.42)'); h.addColorStop(1, 'rgba(190,205,255,0)'); q.fillStyle = h; q.fillRect(0, 0, 256, 256); q.fillStyle = '#2b3566'; q.beginPath(); q.arc(128, 128, 52, 0, 7); q.fill(); q.fillStyle = '#fff5da'; q.beginPath(); q.arc(128, 128, 52, -0.9, Math.PI - 0.9); q.ellipse(128, 128, 30, 52, -0.9 - Math.PI / 2 + Math.PI / 2, Math.PI, 0, true); q.fill(); }
-    const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace; const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, depthWrite: false, toneMapped: false })); moon.position.set(Math.sin(1.15) * 200, 88, -Math.cos(1.15) * 200); moon.scale.setScalar(44); moon.renderOrder = -3; scene.add(moon);
+    // the moon hangs behind the northern lights
+    const mt = new THREE.CanvasTexture(drawMoon(cloud, app.lite ? 384 : 512)); mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 4; const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, depthWrite: false, toneMapped: false })); moon.position.copy(MOON).multiplyScalar(235); moon.scale.setScalar(64); moon.renderOrder = -4.7; scene.add(moon);
     // around the deck: snowy ground far below, pines all round, and the house with its lights on behind you
     const b = batch(), HAZE = ['#111838', '#18204a', '#222c60'];
     b.cyl(120, 120, 0.2, '#39457f', 0, -6.4, 0, { m: 'glow', seg: 40 });
@@ -131,7 +154,7 @@ export function createStargaze(app) {
     // one shooting star: a bright head and a tail that fades
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 0.97, 0.85, 0, 0, 0, 0, 0, 0], 3)); fg.setIndex([0, 1, 2, 2, 1, 3]);
     const fall = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); fall.frustumCulled = false; fall.visible = false; fall.renderOrder = -2; scene.add(fall);
-    S = { scene, camera, sm, mid, dirs, lines, fall, near };
+    S = { scene, camera, sm, mid, dirs, lines, fall, near, air, aurora: createAurora(scene, app) };
   }
 
   // ───────── the people on the benches ─────────
@@ -185,6 +208,8 @@ export function createStargaze(app) {
       S.sm.uniforms.t.value = t; S.sm.uniforms.px.value = app.renderer.getPixelRatio() * clamp(Math.min(innerWidth, innerHeight) / 420, 1, 1.5); litT += dt;
       for (const s of SHAPES) { const q = S.lines.get(s.id), full = lit === s ? 0.85 : known.has(s.id) ? 0.2 : 0; q.material.opacity += (full - q.material.opacity) * Math.min(1, dt * 4); q.visible = q.material.opacity > 0.01; q.geometry.setDrawRange(0, lit === s ? Math.min(s.lines.length, 1 + Math.floor(litT / 0.16)) * 6 : Infinity); }
       if (lit && !shownId && litT > 1.5) lit = null;
+      // the northern lights come up slowly once you sit, and leave some room around the picture you are looking at
+      if (lit) calm.dir = S.mid.get(lit.id); calm.k += ((lit ? 0.7 : 0) - calm.k) * Math.min(1, dt * 1.6); const glow = S.aurora.update(app.now(), ease((at - 0.6) / 5), calm); S.air.color.copy(NIGHT).lerp(GREEN_AIR, glow * 0.5); S.aurora.draw(app.renderer, cam);
       for (const c of crew.values()) { c.body.position.y = c.sitY + (app.reduced ? 0 : Math.sin(t * 2 + c.wob) * 0.006); c.head.rotation.y = Math.sin(t * 0.23 + c.wob) * 0.22; }
       drawFall(app.now()); return S;
     },

@@ -10,6 +10,12 @@ async function api(path, data) {
 const dateText = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T00:00' : iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 const PHASE = { lobby: 'waiting for the draw', drawn: 'names drawn 🤫', revealed: 'revealed 🎉' };
 
+// the film is only loaded when somebody presses play
+$('#filmPlay').onclick = () => {
+  const v = el('video', { src: '/how-it-works.mp4', poster: '/how-it-works.jpg', controls: true, playsInline: true, autoplay: true });
+  v.setAttribute('aria-label', 'How it works: a film of two minutes'); $('#film').replaceChildren(v); v.focus(); v.play().catch(() => {});
+};
+
 async function main() {
   const me = await api('/api/me').catch(() => ({ user: null }));
   const host = me.user && (me.user.kind === 'google' || me.user.kind === 'dev');
@@ -31,9 +37,9 @@ async function main() {
       $('#madeLink').value = link; $('#openHouse').href = `/h/${code}`;
       $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('#copyLink').textContent = 'Copied ✓'; } catch { $('#madeLink').select(); } };
       $('#shareLink').onclick = async () => {
-        const text = `Join our Secret Santa house "${body.title}" 🎄 ${link}`;
-        if (navigator.share) { try { await navigator.share({ title: body.title, text, url: link }); return; } catch {} }
-        open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        const text = `Join our Secret Santa house "${body.title}" 🎄`;        // the link goes separately, so it is not in the message twice
+        if (navigator.share) { try { await navigator.share({ text, url: link }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+        open('https://wa.me/?text=' + encodeURIComponent(`${text} ${link}`), '_blank', 'noopener');
       };
       e.target.reset(); $('#made').scrollIntoView({ behavior: 'smooth', block: 'center' }); loadRooms();
     } catch (err) { $('#createNote').textContent = err.message; }

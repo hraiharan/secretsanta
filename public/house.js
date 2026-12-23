@@ -20,6 +20,10 @@ import { createFlair } from './flair.js?v=24';
 import { createStargaze, buildDeck, toWorld, DECK, POSTS } from './stargaze.js?v=24';
 import { bakeChar, batch, dispose } from './kit3d.js?v=24';
 import { buildPerson } from './people.js?v=24';
+import { buildCamp, inCampLand, onCamp, CAMP } from './camp.js?v=24';
+import { createMoves } from './moves.js?v=24';
+import { SHOP } from './shared/shop.js?v=24';
+import { createNewYear } from './newyear.js?v=24';
 const C = window.SANTA;
 const $ = (s) => document.querySelector(s);
 let HOUSE_NAME = 'our house';
@@ -396,7 +400,7 @@ function buildSnowField() {
   }
   const pine = new THREE.InstancedMesh(pineGeo, pineGreen, spots.length), cap = new THREE.InstancedMesh(capGeo, MAT.snow, spots.length), trunk = new THREE.InstancedMesh(trunkGeo, MAT.trunk, spots.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = V();
-  for (const p of spots) if (p[0] > -17.6 && p[0] < -9.4 && p[1] > 2.6 && p[1] < 11 || Math.hypot(p[0] - STAR.x, p[1] - STAR.z) < 4.6 || p[0] > -12 && p[0] < -7 && Math.abs(p[1] - STAR.z) < 2.4) p[2] = 0.001;                   // the games tower stands here
+  for (const p of spots) if (p[0] > -17.6 && p[0] < -9.4 && p[1] > 2.6 && p[1] < 11 || Math.hypot(p[0] - STAR.x, p[1] - STAR.z) < 4.6 || p[0] > -12 && p[0] < -7 && Math.abs(p[1] - STAR.z) < 2.4 || inCampLand(p[0], p[1])) p[2] = 0.001;                   // the games tower and the bonfire camp stand here
   spots.forEach(([x, z, s, rot], i) => {
     q.setFromAxisAngle(UP, rot); sc.set(s, s * (0.9 + (i % 3) * 0.12), s); m4.compose(V(x, 0, z), q, sc);
     pine.setMatrixAt(i, m4); cap.setMatrixAt(i, m4); trunk.setMatrixAt(i, m4);
@@ -407,7 +411,7 @@ function buildSnowField() {
   const drifts = new THREE.InstancedMesh(MOUND, MAT.snow, 36);
   for (let i = 0; i < 36; i++) {
     let x, z; do { const a = r() * 6.28, d = 11 + r() * 30; x = Math.cos(a) * d; z = Math.sin(a) * d; } while (Math.max(Math.abs(x), Math.abs(z)) < PL + 1.4 || !inField(x, z) || plazaLand(x, z));
-    const w = 0.8 + r() * 2.2; m4.compose(V(x, -0.035, z), q.setFromAxisAngle(UP, r() * 6.28), sc.set(w * 1.15, 0.26 + r() * 0.38, w * 1.15 * (0.5 + r() * 0.5))); drifts.setMatrixAt(i, m4);
+    const w = 0.8 + r() * 2.2; m4.compose(V(x, -0.035, z), q.setFromAxisAngle(UP, r() * 6.28), sc.set(w * 1.15, 0.26 + r() * 0.38, w * 1.15 * (0.5 + r() * 0.5))); if (inCampLand(x, z)) m4.makeScale(0, 0, 0); drifts.setMatrixAt(i, m4);
   }
   drifts.receiveShadow = true; scene.add(drifts);
 
@@ -1298,7 +1302,10 @@ const PLAZA = (() => {
     floorRect, floorCircle, ramp, ob, obC, pathLights, gardenGlow, snowMats, freshMats, lite: LOWEND, floors: C.floors });
   seed = keep; return p;
 })();
-const GX0 = -18.75, GZ0 = -8.75, GS = 0.25, GN = 111, GNZ = 123, GNN = GN * GNZ, PAD = 0.28;   // GN cells along x, GNZ along z
+// the bonfire camp in front of the plaza, with a corner for everybody
+const softTex = canvasTex(128, 128, (g) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
+const FIRECAMP = buildCamp({ scene, V, MAT, MOUND, canvasTex, floorCircle, obC, snowMats, lite: LOWEND, glowTex: softTex });
+const GX0 = -18.75, GZ0 = -8.75, GS = 0.25, GN = 128, GNZ = 164, GNN = GN * GNZ, PAD = 0.28;   // GN cells along x, GNZ along z
 const H = [new Float32Array(GNN), new Float32Array(GNN)], FREE = [new Uint8Array(GNN), new Uint8Array(GNN)];
 for (let L = 0; L < 2; L++) for (let j = 0; j < GNZ; j++) for (let i = 0; i < GN; i++) {
   const x = GX0 + i * GS, z = GZ0 + j * GS, h = heightAt(L, x, z), c = i + j * GN;
@@ -1314,7 +1321,7 @@ const cellPos = (i, j) => [GX0 + i * GS, GZ0 + j * GS];
 const cellFree = (L, i, j) => i >= 0 && j >= 0 && i < GN && j < GNZ && FREE[L][i + j * GN] === 1;
 function walkable(L, x, z, fromH) {
   if (L > 1) return !!upThere(L)?.walkable(x, z);
-  if (x < -18.85 || x > 8.85 || z < -8.85 || z > 21.85) return false;
+  if (x < -18.85 || x > 12.9 || z < -8.85 || z > 31.95) return false;
   const [i, j] = cellOf(x, z); if (!cellFree(L, i, j)) return false;
   const h = heightAt(L, x, z); return h !== null && (fromH === undefined || Math.abs(h - fromH) <= STEP);
 }
@@ -1404,7 +1411,7 @@ function goTo(c, x, z, cb, L = c.layer) {
   c.path = findPath(c.layer, c.root.position.x, c.root.position.z, L, x, z); c.onArrive = cb || null;
   if (!c.path.length) { c.onArrive = null; cb && cb(); }
 }
-const ALL_SEATS = [...SEATS, ...BENCH_SEATS, ...FIRE_SEATS, ...PLAZA.benchSeats.flat(), ...PLAZA.lounge.seats, ...PLAZA.lounge.pianoSeats, ...LOUNGERS, ...STAR_SEATS];
+const ALL_SEATS = [...SEATS, ...BENCH_SEATS, ...FIRE_SEATS, ...PLAZA.benchSeats.flat(), ...PLAZA.lounge.seats, ...PLAZA.lounge.pianoSeats, ...LOUNGERS, ...STAR_SEATS, ...FIRECAMP.plots.flatMap(p => p.seats)];
 function sit(c, s) { c.mode = 'sit'; c.path = []; c.onArrive = null; c.root.position.set(s.seat[0], s.y, s.seat[1]); c.goalYaw = s.yaw; c.layer = s.L || 0; c.seat = s; }
 function standUp(c) {
   if (c.mode !== 'sit') return;
@@ -1545,7 +1552,7 @@ function updateChar(c, dt, t) {
 // ───────────────────────── shared state (filled from the server) ─────────────────────────
 const S = {
   code: (location.pathname.match(/^\/h\/([a-z0-9]{6,12})/) || [])[1] || new URLSearchParams(location.search).get('h') || '',
-  me: null, room: null, members: new Map(), chat: [], mail: { giftee: [], santa: [] }, giftee: null, drops: new Map(), pairs: null,
+  me: null, room: null, members: new Map(), chat: [], mail: { giftee: [], santa: [] }, giftee: null, drops: new Map(), tasks: { set: 0, max: 3 }, pairs: null,
   unread: { chat: 0, mail: 0 },
 };
 const memberOf = (slot) => S.members.get(slot);
@@ -1634,6 +1641,12 @@ PLAZA.benchSeats.forEach((seats, i) => {
   const [x, z] = seats[1].seat;
   registerSpot('pbench' + i, PLAZA.benchGroups[i], { extra: true, seats, full: 'This bench is full!', stand: seats[1].app, look: [-1, 1, 16], marker: [x, 1.6, z], area: [x - 0.6, x + 0.6, z - 0.6, z + 0.6], action: 'Sit by the fountain',
     use: () => ui.openDrawer('chat') });
+});
+// your corner at the camp: decorate it. Somebody else's: sit down with them
+FIRECAMP.plots.forEach((p, i) => {
+  const [x, z] = p.mid;
+  registerSpot('corner' + i, p.hit, { extra: true, L: -1, full: 'This bench is full!', stand: p.seats[1].app, look: [p.seats[1].seat[0], 0.6, p.seats[1].seat[1]], marker: [x, 1.55, z], area: [x - 0.55, x + 0.55, z - 0.55, z + 0.55], action: 'Sit down',
+    use: (who) => { if (i === mySlot) { loungeUI.corner(); return; } say(who, ['So cosy here!', 'Who has marshmallows?', 'I love your corner!', 'Tell me a story…'][Math.random() * 4 | 0], 2400); } });
 });
 const tableSpot = (id) => 'table_' + id;
 // the common room on the ground floor of the tower: nothing to win, just things to do together
@@ -2333,7 +2346,14 @@ function stampFoot(c, t) {
   prints.setMatrixAt(i, _pm.compose(_ps.set(x, PLAZA.onPlaza(x, z) ? 0.022 : 0.006, z), _pq, V(side, 1, 1)));
   prints.instanceMatrix.needsUpdate = true; printBorn[i] = t;
 }
-function updatePrints(t) {
+// snow angels: the print stays for a while, and fresh snow fills it again
+const angelTex = canvasTex(256, 256, (g) => {
+  g.filter = 'blur(3px)'; g.fillStyle = '#fff'; const e = (x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); }; e(128, 62, 30, 30); e(128, 132, 27, 50);
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 16, 92); g.quadraticCurveTo(128 + s * 60, 40, 128 + s * 96, 58); g.quadraticCurveTo(128 + s * 112, 110, 128 + s * 78, 138); g.quadraticCurveTo(128 + s * 50, 140, 128 + s * 20, 122); g.fill(); g.beginPath(); g.moveTo(128, 150); g.lineTo(128 + s * 18, 160); g.lineTo(128 + s * 58, 226); g.quadraticCurveTo(128 + s * 30, 240, 128 + s * 5, 234); g.fill(); }
+});
+const angels = Array.from({ length: 6 }, () => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshStandardMaterial({ color: '#8ea6c4', map: angelTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 })); o.visible = false; o.renderOrder = -0.45; o.receiveShadow = true; o.raycast = () => {}; scene.add(o); return o; });
+function updatePrints(t, dt = 0) {
+  for (const o of angels) if (o.visible) { o.userData.t -= dt; o.material.opacity = 0.62 * Math.min(1, (75 - o.userData.t) * 3) * clamp(o.userData.t / 15, 0, 1); if (o.userData.t <= 0) o.visible = false; }
   for (const c of chars) {                // a new print each time a foot comes down (the walk cycle crosses half a stride)
     const n = Math.floor(c.phase / Math.PI);
     if (c.stepN === undefined) c.stepN = n;
@@ -2589,6 +2609,8 @@ const CAROLS = [null,
     D5:1.5 E5:.5 F5:1 D5:1 E5:1.5 F5:.5 G5:1 D5:1 E5:.5 F#5:.5 G5:1 A5:.5 B5:.5 C6:1 B5:1 A5:1 G5:2
     G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 E5:1 D5:1 C5:2 R:3`),
 ];
+let serverAhead = 0;                                       // how far this phone's clock is behind the server's
+let filming = false;                                       // the how-it-works film is on: the house keeps quiet
 let musicSong = 0, musicAt = 0, musicBus = null, musicSched = null, musicSpin = 0, musicNoteIn = 0;
 function musicBox(f, t0, dur, gain) {                  // a soft music-box note: plucked triangle + a faint bell overtone
   const a = AC, o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain(), g2 = a.createGain(), end = t0 + Math.max(0.5, dur * 1.6);
@@ -2624,7 +2646,7 @@ function updateMusic(dt) {
   if (!musicBus) { musicBus = AC.createGain(); musicBus.gain.value = 0; musicBus.connect(AC.destination); }
   // quieter the further away you are (and through the floor if you're upstairs)
   const P = me(); let vol = 0.35;
-  if (P) { const d = P.root.position.distanceTo(GRAMO); vol = games.quiet() ? 0 : P.layer > 1 ? 0.1 : clamp(1 - (d - 2) / 11, 0.1, 1) * (P.layer ? 0.55 : 1); if (performance.now() - pianoAt < 5000) vol *= 0.1; }
+  if (P) { const d = P.root.position.distanceTo(GRAMO); vol = games.quiet() || filming ? 0 : P.layer > 1 ? 0.1 : clamp(1 - (d - 2) / 11, 0.1, 1) * (P.layer ? 0.55 : 1); if (performance.now() - pianoAt < 5000) vol *= 0.1; }
   musicBus.gain.setTargetAtTime(vol, AC.currentTime, 0.25);
   const N = song.notes, loop = N.reduce((a, n) => a + n[1], 0) * song.beat;
   if (!musicSched) {                                                          // join the song where everyone else is
@@ -2643,7 +2665,7 @@ addEventListener('pointerdown', () => { if (musicSong && !muted) ac().resume?.()
 // ───────────────────────── camera ─────────────────────────
 let zoomTween = null, camFocus = null;
 function zoomTo(z, dur = 1.2) { zoomTween = { z0: camera.zoom, z1: z, t: 0, dur }; }
-const rpgZoom = () => (innerWidth < 640 ? 2.6 : 1.6);
+let skyZoom = 1; const rpgZoom = () => (innerWidth < 640 ? 2.6 : 1.6) * (TOWER.at === 8 ? skyZoom : 1);      // skyZoom: a wider picture for the fireworks on the roof (newyear.js)
 const _fwd = V(), _right = V();
 
 // ───────────────────────── dialogue card ─────────────────────────
@@ -2749,8 +2771,19 @@ function refreshHat(c) {
 function syncMembers() {
   for (const slot of [...bySlot.keys()]) if (!S.members.has(slot)) dropChar(slot);
   for (const m of S.members.values()) placeChar(m);
-  buildStockings(); ui.renderMembers(); updateHud();
+  buildStockings(); ui.renderMembers(); updateHud(); updateCamp();
 }
+// the corners at the bonfire camp: made again when somebody joins, leaves, changes colour or decorates
+let campKey = '';
+function updateCamp() {
+  const list = [...S.members.values()].map(m => ({ slot: m.slot, name: m.name, color: lookOf(m).shirt, has: Object.fromEntries(SHOP.filter(i => i.kind === 'corner' && m.has?.[i.id]).map(i => [i.id, m.has[i.id]])) })), key = JSON.stringify([list, mySlot]);
+  if (key === campKey) return; campKey = key; FIRECAMP.set(list);
+  FIRECAMP.plots.forEach((p, i) => {
+    const d = spotDefs['corner' + i], own = i === mySlot; d.L = p.on ? 0 : -1; d.seats = own ? null : p.seats; d.action = own ? 'Decorate your corner' : `Sit in ${nameOf(i)}'s corner`;
+    if (d.markerSprite) d.markerSprite.visible = own && !poked.has('corner' + i);
+  });
+}
+document.fonts?.load?.('600 40px Fredoka').then(() => { campKey = ''; if (S.members.size) updateCamp(); });      // the names are painted, so once more when the lettering has arrived
 
 // ───────────────────────── game state + interactions ─────────────────────────
 let started = false, busy = false, show = null;
@@ -2922,6 +2955,7 @@ addEventListener('keydown', (e) => {
     if (placing) { cancelDrop(); toast('Cancelled'); return; }
     if (dialogOpen()) return advanceCard();
     if (lift.isOpen()) { lift.close(); return; }
+    if (moves.isOpen()) { moves.close(); return; }
     if (loungeUI.isOpen()) { loungeUI.close(); return; }
     if (ui.closeTop()) return;
     if (games.isOpen()) games.hide();
@@ -2936,6 +2970,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'c' && !ui.modalOpen()) { e.preventDefault(); ui.toggleDrawer('chat'); return; }
+  if (!ui.modalOpen() && !loungeUI.isOpen() && !lift.isOpen() && moves.key(k)) { e.preventDefault(); return; }
   if (k === 'f' && !ui.modalOpen()) { e.preventDefault(); snowballNearest(); return; }
   if (MOVE_KEYS.includes(k)) { e.preventDefault(); keys.add(k); }
 });
@@ -3001,7 +3036,7 @@ const solidHit = (h) => shown(h.object) && !h.object.isLine && !h.object.isPoint
 function setRay(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
 function pickSpot(e) { setRay(e); return ray.intersectObjects(pickables, false).find(solidHit) || null; }
 function pickAny(e) { setRay(e); return ray.intersectObjects(sceneNow().children, true).find(h => solidHit(h) && h.object !== conf && h.object !== snow && !(h.object.isSprite && h.object.userData.spot === undefined && h.object.userData.drop === undefined)) || null; }
-function pickFloor(e) { setRay(e); return ray.intersectObjects(sceneNow().children, true).find(h => solidHit(h) && !h.object.isSprite && h.object !== conf && h.object !== snow && h.object.userData.char === undefined && h.face && h.face.normal.y > 0.5) || null; }
+function pickFloor(e) { setRay(e); return ray.intersectObjects(sceneNow().children, true).find(h => solidHit(h) && !h.object.isSprite && h.object !== conf && h.object !== snow && h.object.userData.char === undefined && !h.object.userData.ghost && h.face && h.face.normal.y > 0.5) || null; }
 let downAt = null, hoverId = null;
 function setHover(id) {
   if (id === hoverId) return;
@@ -3314,9 +3349,10 @@ function onNet(m) {
   switch (m.t) {
     case 'welcome': {
       const first = !NET.ever; NET.ever = true; NET.on = true;
+      if (m.now) serverAhead = m.now - Date.now();
       S.me = m.you; mySlot = m.you.slot; S.room = m.room; HOUSE_NAME = m.room.title;
       S.members = new Map(m.members.map(x => [x.slot, x]));
-      S.chat = m.chat; S.mail = m.mail; S.giftee = m.giftee; S.pairs = m.pairs; S.bought = !!m.you.bought; presentsAppear(true); if (m.snowman) setSnowman(m.snowman, true); setMusic(m.music?.song || 0, m.music?.at || 0);
+      S.chat = m.chat; S.mail = m.mail; S.giftee = m.giftee; S.tasks = m.tasks; S.pairs = m.pairs; S.bought = !!m.you.bought; presentsAppear(true); if (m.snowman) setSnowman(m.snowman, true); setMusic(m.music?.song || 0, m.music?.at || 0);
       setDrops(m.drops); setNameBunting(m.room.title); syncMembers();
       for (const x of m.members) { const c = bySlot.get(x.slot); if (c && x.slot !== mySlot) c.net = x.online ? x.pos : null; }
       ui.setChat(S.chat); ui.setMail(S.mail); ui.renderRoom();
@@ -3333,7 +3369,7 @@ function onNet(m) {
       if (x.slot === mySlot) { if (creating) break; }
       const c = placeChar(x);
       if (x.slot !== mySlot) { if (!x.online) c.net = null; else if (!old && x.pos) c.net = x.pos; }
-      buildStockings(); ui.renderMembers(); updateHud(); if (x.slot === mySlot) purse();
+      buildStockings(); ui.renderMembers(); updateHud(); updateCamp(); if (x.slot === mySlot) purse();
       if (m.fresh && x.slot !== mySlot) { toast(`${x.name} joined the house 🎉`); chime(); }
       else if (m.back && x.slot !== mySlot) { toast(`👋 ${x.name} is online now`); chime(); }
       break;
@@ -3345,6 +3381,7 @@ function onNet(m) {
     case 'emote': {
       const c = bySlot.get(m.slot); if (!c) break;
       if (typeof m.e === 'string' && m.e.startsWith('snow:')) { throwSnowball(c, bySlot.get(+m.e.slice(5))); break; }
+      if (typeof m.e === 'string' && m.e.startsWith('move:')) { moves.start(c, m.e.slice(5)); break; }
       if (typeof m.e === 'string' && m.e.startsWith('mug:')) { c.reachT = 0.9; giveMug(c, m.e.slice(4)); break; }
       jump(c); c.waveT = 1.4; break;
     }
@@ -3411,6 +3448,7 @@ function onNet(m) {
       }
       break;
     }
+    case 'tasks': S.tasks = m.tasks; ui.tasksChanged(); break;
     case 'dropDel': removeDrop(m.id); ui.dropChanged({ id: m.id, deleted: true }); break;
     case 'room': S.room = m.room; HOUSE_NAME = m.room.title; setNameBunting(m.room.title); ui.renderRoom(); updateHud(); snowDepthAcc = 0; break;
     case 'phase': {
@@ -3418,6 +3456,7 @@ function onNet(m) {
       if ('giftee' in m) S.giftee = m.giftee;
       if (m.phase === 'lobby' || before === 'lobby') S.bought = false;
       if (m.drops) setDrops(m.drops);
+      if (m.tasks) S.tasks = m.tasks;
       if (m.mail) { S.mail = m.mail; ui.setMail(S.mail); }
       S.pairs = m.pairs || null;
       if (m.snowman) setSnowman(m.snowman); else if (m.phase !== 'revealed') snowman.names = null;
@@ -3427,6 +3466,8 @@ function onNet(m) {
       else if (m.phase === 'revealed') playReveal(S.pairs);
       break;
     }
+    case 'pin': ui.showPin(m.slot, m.pin); break;
+    case 'pinNew': toast(m.slot === mySlot ? 'The host made a new PIN for you. Ask them for it before you sign in again.' : `The host made a new PIN for ${nameOf(m.slot)} 🔑`, null, 6000); break;
     case 'err': toast(m.text); if (/picked that one/.test(m.text)) openCreator(true); break;
     case 'replaced': break;
     case 'kicked': break;
@@ -3511,6 +3552,7 @@ const ui = createUI({
   inviteLink: () => `${location.origin}/h/${S.code}`,
   retry: () => checkGate(),
   onSignedIn: () => { ui.hideGate(); NET.stop = false; connect(); },
+  filming: (on) => { filming = on; },
   onDrawer: (open) => { document.body.classList.toggle('drawer-open', open); if (open) loungeUI.close(); },
 });
 
@@ -3553,6 +3595,7 @@ async function setGallery(list) { if (list) S.gallery = list; const f = TOWER.ap
 function furnish(f) {                                       // things you can walk up to on a new floor: the game stands and its lift
   f.art.forEach((o, i) => { const id = 'gallery' + i, at = (a, b) => (i ? [b, a] : [a, b]); spotDefs[id] = { id, group: o, L: f.L, extra: true, stand: at(-5.35, 2.25), look: i ? [2.25, 2, -6.3] : [-6.3, 2, 2.25], marker: i ? [2.25, 3.15, -5.9] : [-5.9, 3.15, 2.25], area: i ? [1.2, 3.3, -6.2, -5.7] : [-6.2, -5.7, 1.2, 3.3], action: 'Look at the gallery', use: () => loungeUI.gallery() }; o.userData.spot = id; pickables.push(o); spotIds.push(id); addMarker(id, f.scene); });
   if (f.art.length) setGallery();
+  if (f.n === 8) newYear.furnish(f.scene, LOWEND);
   for (const t of f.tables) {
     const id = tableSpot(t.id), I = C.games[t.id], [x, z] = t.c;
     spotDefs[id] = { id, group: t.hit, L: f.L, special: true, game: t.id, soon: !!I.soon, seats: I.soon ? null : t.seats, stand: t.seats[0].app, look: [x, 0.9, z], marker: [x, 2.35, z], area: [x - 1.35, x + 1.35, z - 1.35, z + 1.35], action: I.soon ? I.name : `Play ${I.name}` };
@@ -3583,7 +3626,7 @@ function stepOut(n) {                                       // stand in front of
 async function rideTo(n, kept = false) {                     // kept = you are going back to a game you were in
   const P = me(); if (!P || !started || show || creating || lift.riding() || (busy && !kept)) return false; if (!kept && stayInGame()) return false;
   if (P.mode === 'sit') standUp(P); P.path = []; P.onArrive = null; loungeUI.close(); if (games.isOpen()) games.hide(); ui.closeAll(); if (dialogOpen()) { cardClose = null; hideCard(); }
-  busy = true; let ok = true;
+  busy = true; let ok = true; const roofLine = C.floors[8].plain ||= C.floors[8].line; C.floors[8].line = newYear.tonight() ? 'Countdown and fireworks at midnight!' : roofLine;
   try {
     await lift.ride(TOWER.at, n, async () => { await goFloor(n); stepOut(n); renderer.compile(sceneNow(), camera); renderer.render(sceneNow(), camera); });
     const door = TOWER.place ? TOWER.place.portal : PLAZA.portal; door.needle(n); door.open(1); setTimeout(() => door.open(0), 1700);
@@ -3639,7 +3682,7 @@ function inDays(iso) { const d = new Date(iso.length === 10 ? iso + 'T00:00' : i
 function newsNow() {
   const r = S.room || {}, all = [...S.members.values()], on = all.filter(m => m.online || m.slot === mySlot), rows = [], where = new Map();
   rows.push(r.phase === 'drawn' ? ['🎁', `${r.gifts || 0} of ${all.length} gifts are ready`] : r.phase === 'revealed' ? ['🎅', 'The big secret is out!'] : ['🎩', 'The names are not drawn yet']);
-  if (r.revealAt && r.phase !== 'revealed') rows.push(['⏰', `The big reveal ${inDays(r.revealAt)}`]); if (r.exchangeAt) rows.push(['📅', `The gift exchange ${inDays(r.exchangeAt)}`]);
+  if (r.revealAt && r.phase !== 'revealed') rows.push(['⏰', `The big reveal ${inDays(r.revealAt)}`]); if (r.exchangeAt) rows.push(['📅', `The gift exchange ${inDays(r.exchangeAt)}`]); const ny = newYear.news(); if (ny) rows.push(ny);
   for (const m of on) { const c = bySlot.get(m.slot), p = c?.root.position, n = floorOf(c?.layer || 0), k = n ? C.floors[n].name : c?.layer === 1 ? 'Upstairs in the house' : p && PLAZA.inHall(p.x, p.z) ? C.floors[0].name : 'The house and garden'; where.set(k, [...(where.get(k) || []), m.name]); }
   for (const [k, names] of [...where].sort((a, b) => b[1].length - a[1].length).slice(0, 3)) rows.push(['📍', `${k}: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`]);
   return { rows, notes: S.chat.slice(-3).map(m => ({ name: nameOf(m.slot), text: m.text, color: memberOf(m.slot) ? lookOf(memberOf(m.slot)).shirt : '#999999' })) };
@@ -3660,13 +3703,38 @@ function purse(plus = 0) {
 $('#coinChip').onclick = () => { if (!started || show || creating) return; ui.closeAll(); loungeUI.shop(); };
 const flair = createFlair({ sceneNow, reduced: REDUCED, px: () => renderer.domElement.height * camera.zoom / (camera.top - camera.bottom), hidden: (c) => c.layer === 1 && upperFade.op < 0.5 && !upHere(c),
   sound: (what) => { if (muted || !AC) return; const t = AC.currentTime; if (what === 'up') { for (let i = 0; i < 5; i++) tone(700 + i * 130, t + i * 0.06, 0.08, 'sine', 0.012); } else { tone(62 + Math.random() * 30, t, 0.55, 'triangle', 0.11); for (let i = 0; i < 7; i++) tone(1500 + Math.random() * 2600, t + 0.12 + Math.random() * 0.6, 0.05, 'sine', 0.012); } } });
+// the countdown and the fireworks on New Year's Eve
+const newYear = createNewYear({ now: () => Date.now() + Math.max(serverAhead, games.now() - Date.now() || -1e15), tz: () => S.room?.tz ?? new Date().getTimezoneOffset(), floor: () => TOWER.at, ready: () => started && !!me(), busy: () => !!show || creating || !!STAGE?.on() || lift.riding(), reduced: REDUCED, toast,
+  tone: (f, wait, dur, type, gain) => { if (!muted && !filming) tone(f, ac().currentTime + 0.01 + wait, dur, type, gain); }, caption: (text, ms) => showCaption(esc(text), ms), ride: () => rideTo(8), zoom: (k) => { skyZoom = k; if (TOWER.at === 8 && !show && !creating && !busy && !games.isOpen()) zoomTo(rpgZoom(), 1.6); },
+  cheer: () => { for (const c of chars) { moves.start(c, 'cheer'); if (c.root.visible) burst(c.root.position.clone().add(V(0, 2.4, 0)), 26, 2); } }, boom: () => { for (let i = 0; i < 6; i++) setTimeout(() => flair.show(viewNow(), TOWER.at === 8, false), i * 130); },
+  dark: () => TOWER.place?.arrive(1), shell: (roof, end) => flair.show(viewNow(), roof, end), write: (text) => flair.write(viewNow(), text, TOWER.at === 8) });
+function viewNow() { const r = new THREE.Vector3(), u = new THREE.Vector3(), f = new THREE.Vector3(); camera.matrixWorld.extractBasis(r, u, f); const h = (camera.top - camera.bottom) / camera.zoom; return { o: controls.target.clone(), r, u, f: f.negate(), h, w: h * innerWidth / innerHeight }; }
 function bought(m) {                                        // somebody bought something, or switched something of theirs on or off
-  const x = S.members.get(m.slot), mine = m.slot === mySlot, c = bySlot.get(m.slot); if (!x) return; x.coins = m.coins; x.has = m.has; if (mine) purse(); if (!m.fresh) return;
-  const busyNow = STAGE?.on() || show || creating; if (mine) { loungeUI.close(); chime(); }
+  const x = S.members.get(m.slot), mine = m.slot === mySlot, c = bySlot.get(m.slot); if (!x) return; x.coins = m.coins; x.has = m.has; if (mine) purse(); updateCamp(); moves.refresh(); if (!m.fresh) return;
+  const busyNow = STAGE?.on() || show || creating; const item = SHOP.find(i => i.id === m.id) || {};
+  if (item.kind === 'corner') {                             // for a corner by the fire: stay in the picture, some sparkle over it
+    const p = FIRECAMP.plots[m.slot]; if (p && !TOWER.at && !STAGE?.on()) burst(V(p.mid[0], 1.6, p.mid[1]), 60, 1.8, 0, 0); if (!mine) { if (!busyNow) toast(`${x.name} decorated their corner by the fire 🔥`, () => visit('corner' + m.slot)); return; }
+    chime(); if (loungeUI.at() !== 'corner') toast(`${item.name}: it is in your corner by the bonfire now`, () => decorate(), 7000); return;
+  }
+  if (mine) { loungeUI.close(); chime(); }
+  if (item.kind === 'move') { if (mine) { setTimeout(() => moves.play(m.id), 500); toast(`You can do it any time now: press ${TOUCH ? '💃' : 'G or 💃'}`, null, 5000); } if (c) say(c, `I learned ${item.name}!`, 3000); return; }
   if (m.id === 'cocoa') { chars.forEach((q, i) => setTimeout(() => { giveMug(q, 'cocoa'); q.reachT = 0.6; }, 250 + i * 160)); if (!busyNow) toast(mine ? 'Cocoa for everyone! ☕' : `${x.name} bought cocoa for everyone! ☕`); if (c) say(c, 'Cocoa for everyone!', 2800); return; }
   if (m.id === 'sky') { if (busyNow) return; flair.fireworks(me().root.position); toast(mine ? 'Look up! 🎆' : `${x.name} bought fireworks for everyone! 🎆`); return; }
   if (c) { say(c, { gold: 'Look, my name is golden!', trail: 'I am made of stardust!', pet: 'Meet my penguin!' }[m.id] || 'Look what I got!', 3200); if (c.root.visible) burst(c.root.position.clone().add(V(0, 1.8, 0)), 70, 2); }
 }
+// your own corner: walk there and choose, with a close look at it
+function decorate() { if (mySlot >= 0) visit('corner' + mySlot, true); }
+function lookAtCorner(open) {                                // the sheet covers the bottom of the screen, so the corner goes in the upper part
+  const p = FIRECAMP.plots[mySlot]; if (show || !p) return; if (!open) { if (camFocus?.corner) { camFocus = null; zoomTo(rpgZoom(), 0.7); } return; }
+  const z = innerWidth < 640 ? 3.1 : innerHeight < 500 ? 2.6 : 2.7, tall = (camera.top - camera.bottom) / z; camFocus = V(p.mid[0], 0.8 - tall * (innerHeight < 500 ? 0 : 0.2), p.mid[1]); if (innerHeight < 500) { camFocus.x += tall * 0.42; camFocus.z -= tall * 0.42; } camFocus.corner = true; zoomTo(z, 0.7);
+}
+function sitCorner() { const P = me(), s = P && freeSeat(FIRECAMP.plots[mySlot].seats); if (!P || P.layer !== 0 || TOWER.at) return; if (!s) { toast('Your bench is full!'); return; } sit(P, s); say(P, ['My own little corner…', 'Come and sit with me!', 'So warm here.'][Math.random() * 3 | 0], 2400); }
+const moves = createMoves({ me: () => me(), now: () => games.now(), jump, standUp, dancers: () => (STAGE?.on() ? [] : chars.filter(c => c.root.visible)), has: () => memberOf(mySlot)?.has || {}, send: (id) => netSend({ t: 'emote', e: 'move:' + id }), shop: () => { loungeUI.shop(); },
+  can: (M) => started && !show && !creating && !busy && !STAGE?.on() && !lift.isOpen() && !lift.riding() && !(M && !M.sit && me()?.mode === 'sit' && stayInGame()),
+  busy: () => muted || filming || !AC || AC.state !== 'running' || games.quiet() || performance.now() - pianoAt < 5000 || (!!CAROLS[musicSong] && !TOWER.at), tone: (f, dur, type, gain) => tone(f, ac().currentTime + 0.01, dur, type, gain),
+  note: (c) => { const p = c.root.position; floater(Math.random() < 0.5 ? noteTex : noteTex2, V(p.x + (Math.random() - 0.5) * 0.9, p.y + 1.5, p.z + (Math.random() - 0.5) * 0.9), V((Math.random() - 0.5) * 0.3, 0.55 + Math.random() * 0.3, 0), 1.9, 0.18 + Math.random() * 0.08, ['#d94141', '#2f8a4e', '#d6a64a', '#5a8fd6'][Math.random() * 4 | 0]); },
+  landed: (c) => { if (TOWER.at && !TOWER.place?.roof) return; const p = c.root.position; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; puff(V(p.x + Math.cos(a) * 0.5, p.y + 0.12, p.z + Math.sin(a) * 0.5), V(Math.cos(a) * 0.5, 0.25, Math.sin(a) * 0.5), 0.9, 0.2, 1.4, STEAM, 0.8, 0.1); } },
+  angel: (c) => { const p = c.root.position; if (c.layer !== 0 || TOWER.at || p.y > 0.06 || indoorAt(c)) return; const o = angels.find(q => !q.visible) || angels[0]; o.position.set(p.x, 0.02, p.z); o.rotation.set(-Math.PI / 2, 0, c.yaw + Math.PI); o.userData.t = 75; o.visible = true; angels.push(angels.splice(angels.indexOf(o), 1)[0]); } });
 let newsIn = 0, steamIn = 0, logIn = 0;
 function updateRoom(dt) {
   const P = me(), p = P?.root.position; if (!p || P.layer !== 0 || !PLAZA.inHall(p.x, p.z, 6)) return;
@@ -3703,19 +3771,20 @@ const loungeUI = createLoungeUI({
   drink: (id) => { const P = me(); if (!P) return; P.reachT = 0.9; netSend({ t: 'emote', e: 'mug:' + (id || '') }); if (id && !muted) { const t = ac().currentTime; for (let i = 0; i < 9; i++) tone(420 + i * 55, t + i * 0.06, 0.09, 'sine', 0.02); } setTimeout(() => { giveMug(P, id); const d = DRINKS.find(q => q.id === id); if (d) say(P, d.say, 2600); }, 450); },
   onAir: () => games.onAir(), top: () => S.wins?.list || [], face: faceOf, nameOf: (slot) => (slot === mySlot ? 'You' : nameOf(slot)), join: joinGame, watch: (id) => games.tune(id), lift: () => $('#liftBtn').click(),
   gallery: () => S.gallery || [], mini: (d, px) => mini?.(d, px), purse: () => memberOf(mySlot) || {}, wish: () => visit('fountain', true),
-  onOpen: (what, open) => { document.body.classList.toggle('piano-open', loungeUI.playing()); if (what === 'piano' && !show) zoomTo(rpgZoom() * (open ? 1.4 : 1), 0.8); },
+  move: (id) => moves.play(id), corner: () => decorate(), sitCorner,
+  onOpen: (what, open) => { document.body.classList.toggle('piano-open', loungeUI.playing()); if (open) moves.close(); if (what === 'corner') lookAtCorner(open); if (what === 'piano' && !show) zoomTo(rpgZoom() * (open ? 1.4 : 1), 0.8); },
 });
 
 function startGame() {
   if (started) return; started = true;
   $('#gate').classList.add('hidden'); ui0.hud.classList.remove('hidden'); ui0.hint.classList.remove('hidden');
   if (TOUCH) ui0.stick.classList.remove('hidden');
-  $('#liftBtn').classList.remove('hidden');
+  $('#liftBtn').classList.remove('hidden'); moves.show();
   zoomTo(rpgZoom(), 1.8);
   const P = me(); if (P) setTimeout(() => { if (P.mode !== 'sit') face(P, 20, 20); P.waveT = 1.6; say(P, `Hi! I'm ${S.me.name}`, 2600); }, 700);
   setTimeout(() => ui0.hint.classList.add('hidden'), 14000);
 }
-ui0.hint.innerHTML = TOUCH ? 'Joystick to walk · tap things · ✋ to use · tap a friend outside for a ❄️' : 'WASD to walk · <b>E</b> to use things · <b>C</b> chat · <b>F</b> snowball · walk to the ✨ sparkles';
+ui0.hint.innerHTML = TOUCH ? 'Joystick to walk · tap things · ✋ to use · tap a friend outside for a ❄️' : 'WASD to walk · <b>E</b> to use things · <b>C</b> chat · <b>F</b> snowball · <b>G</b> dance · walk to the ✨ sparkles';
 ui0.promptKey.textContent = TOUCH ? '✋' : 'E';
 camera.zoom = innerWidth < 640 ? 1.0 : 0.95; camera.updateProjectionMatrix();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && NET.ever && (!NET.ws || NET.ws.readyState > 1) && !NET.stop) connect(); });
@@ -3868,8 +3937,9 @@ function houseLife(dt, t) {
   treeStar.rotation.y = Math.sin(t * 0.8) * 0.5; treeStarM.color.setHSL(0.13, 1, 0.6 + Math.sin(t * 3) * 0.08);
   treeLight.intensity = 0.6 + night * 2.2 + (show ? 1.5 : 0);
   mailFlag.rotation.x = lerp(mailFlag.rotation.x, mailFlag.userData.up ? 0 : Math.PI / 2, Math.min(1, dt * 4));
-  updateFire(dt, t); updatePresents(dt); updateMugs(dt); updateFrost(dt); updateAdvent(dt, t); updateSnowman(dt); updateSign(dt); updatePins(dt); updateSleigh(dt); updateSnow(dt, t); updateSmoke(dt); updateLetters(dt); updatePrints(t); updateSnowDepth(dt);
-  PLAZA.update(dt, t, night); updateRoom(dt, t);
+  updateFire(dt, t); updatePresents(dt); updateMugs(dt); updateFrost(dt); updateAdvent(dt, t); updateSnowman(dt); updateSign(dt); updatePins(dt); updateSleigh(dt); updateSnow(dt, t); updateSmoke(dt); updateLetters(dt); updatePrints(t, dt); updateSnowDepth(dt);
+  PLAZA.update(dt, t, night); updateRoom(dt, t); moves.update(dt);
+  const mp = me()?.root.position; FIRECAMP.update(dt, t, night, me()?.layer === 0 ? mp : null, campFx); sunOver(!!mp && me().layer === 0 && mp.z > 19.5 && mp.x > -2 && !show);
 
   hemi.intensity = lerp(1.0, 0.3, night); hemi.color.lerpColors(dayHemi, nightHemi, night).lerp(eveHemi, glow * 0.8);
   sun.intensity = lerp(2.4, 0.3, night) + glow * 0.7; sun.color.lerpColors(daySun, nightSun, night).lerp(eveSun, glow);
@@ -3881,12 +3951,20 @@ function houseLife(dt, t) {
   for (const m of snowMats) m.color.copy(snowTint);
 }
 
+const campFx = {
+  spark: (x, y, z) => floater(sparkleTex, V(x, y, z), V((Math.random() - 0.5) * 0.35, 0.8 + Math.random() * 0.6, (Math.random() - 0.5) * 0.35), 1.7, 0.07 + Math.random() * 0.06, Math.random() < 0.5 ? '#ffb347' : '#ff7a2e'),
+  smoke: (x, y, z) => puff(V(x, y, z), V(0.05, 0.55, -0.05), 3.4, 0.3, 1.5, null, 0.4), crackle,
+};
+// the shadows cover 30 metres round the house. At the camp that square moves along, or nobody there would have a shadow
+let sunAway = false;
+function sunOver(camp) { if (camp === sunAway) return; sunAway = camp; const x = camp ? 6.5 : 0, z = camp ? 9 : 0; sun.position.set(12 + x, 22, 14 + z); sun.target.position.set(x, 0, z); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
+
 let lazy = 0;
 let oddShadow = false, promptHalf = 0;                                         // half the width of the action button, measured when its text changes
 function tick() {
   if (STAGE?.on()) {                                         // an action game has the whole screen: the house stands still
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, st = STAGE.frame(dt, t); watchSpeed(t); updateMusic(dt); updateWaterSound(dt);
-    if (st) { renderer.toneMappingExposure = 1; renderer.render(st.scene, st.camera); } requestAnimationFrame(tick); return;
+    if (st) { renderer.toneMappingExposure = 1; if (faces.wait.size) takePortrait(); renderer.render(st.scene, st.camera); } requestAnimationFrame(tick); return;
   }
   // a game that covers nearly the whole phone doesn't need 60 pictures a second behind it: that saves battery
   if (games.isTall() && Math.min(innerWidth, innerHeight) < 640 && (lazy = (lazy + 1) % 5)) { requestAnimationFrame(tick); perf.calmUntil = performance.now() + 3000; return; }
@@ -3905,7 +3983,7 @@ function tick() {
   for (const c of chars) {
     if (c !== P && !show) remoteBrain(c, dt);
     if (c === P && creating) c.goalYaw = camYaw() + Math.sin(t * 0.7) * 1.1;      // turning left and right in front of you, like in a mirror
-    updateChar(c, dt, t); showChar(c);
+    updateChar(c, dt, t); moves.pose(c, dt); showChar(c);
   }
   if (NET.on && !show) netTick(t);
 
@@ -3920,7 +3998,7 @@ function tick() {
     roofFade.target = started && (underUpper || underRoof) && !show ? 0 : 1;
     const inHall = P.layer === 0 && PLAZA.inHall(pp.x, pp.z);
     hallFade.target = started && PLAZA.inHall(pp.x, pp.z, 0.5) && !show ? 0 : 1;
-    const f = P.layer ? (upHere(P) ? 'Star deck' : 'Upstairs') : inHall ? 'Common room' : PLAZA.onPlaza(pp.x, pp.z) ? 'Fountain plaza' : (pp.y > 0.5 ? 'Ground floor' : 'Garden');
+    const f = P.layer ? (upHere(P) ? 'Star deck' : 'Upstairs') : inHall ? 'Common room' : PLAZA.onPlaza(pp.x, pp.z) ? 'Fountain plaza' : onCamp(pp.x, pp.z) ? 'Bonfire camp' : (pp.y > 0.5 ? 'Ground floor' : 'Garden');
     if (ui0.floor.textContent !== f) ui0.floor.textContent = f;
   }
   if (!at) { applyFade(upperFade, dt); applyFade(roofFade, dt); applyFade(hallFade, dt); }
@@ -3928,7 +4006,7 @@ function tick() {
   // camera follows you (or the show)
   if (started && P) {
     const pp = P.root.position;
-    const focus = camFocus ? camFocus.clone() : at ? towerFocus(pp) : HOME.clone().lerp(V(pp.x, pp.y + 1.0, pp.z), 0.85 + 0.15 * clamp((pp.z - 8) / 4, 0, 1));
+    const focus = camFocus ? camFocus.clone() : at ? towerFocus(pp).add(V(0, at.roof ? newYear.up() * 3.4 : 0, 0)) : HOME.clone().lerp(V(pp.x, pp.y + 1.0, pp.z), 0.85 + 0.15 * clamp((pp.z - 8) / 4, 0, 1));
     const tb = !camFocus && games.isOpen() && atTable() && tableOf(atTable()); if (tb) focus.set(tb.c[0], 1.0, tb.c[1]);   // at a table, look at the game
     if (innerWidth < 640 && dialogOpen()) focus.y -= 0.16 * (camera.top - camera.bottom) / camera.zoom;
     if (creating && innerWidth >= 900 && innerHeight >= 500) { camera.getWorldDirection(_fwd); _right.set(-_fwd.z, 0, _fwd.x).normalize(); focus.addScaledVector(_right, 208 * (camera.top - camera.bottom) / (innerHeight * camera.zoom)); }   // the panel covers the right side: stand in the middle of the rest
@@ -3948,7 +4026,7 @@ function tick() {
 
   // day / evening / night from the clock (full night for the reveal)
   if ((clockAcc -= dt) <= 0) { clockAcc = 5; const k = skyAt(); nightTarget = k.night; glowTarget = k.glow; }
-  if (revealNight) { nightTarget = 1; glowTarget = 0; }
+  if (revealNight || newYear.night()) { nightTarget = 1; glowTarget = 0; }
   night = lerp(night, nightTarget, Math.min(1, dt * 0.9)); glow = lerp(glow, glowTarget, Math.min(1, dt * 0.9));
   document.body.classList.toggle('night', night > 0.5);
   document.body.classList.toggle('evening', glow > 0.5 && night <= 0.5);
@@ -3981,7 +4059,7 @@ function tick() {
     // labels keep the same size on screen at any zoom, so they stay readable on a phone
     const lh = (isNear ? 40 : 34) * (o.fresh ? 1 + pulse * 0.06 : 1) / ppu; o.label.scale.set(lh * 320 / 112, lh, 1);
   }
-  updateConfetti(dt); updateFloaters(dt); flair.update(chars, dt, t);
+  updateConfetti(dt); updateFloaters(dt); flair.update(chars, dt, t); newYear.update(dt, t);
   renderer.shadowMap.autoUpdate = !LOWEND || !!TOWER.at || show || (oddShadow = !oddShadow);                  // the big ground floor on a phone: new shadows only in every second picture
   const gazing = !!stars?.on();
   if (gazing) { const st = stars.frame(dt, t); renderer.toneMappingExposure = 1; renderer.render(st.scene, st.camera); } else renderer.render(sceneNow(), camera);

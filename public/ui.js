@@ -38,6 +38,10 @@ function confirmBtn(label, sure, onYes, cls = '') {
   return b;
 }
 
+// the how-it-works film: nothing of it is loaded before somebody asks for it
+export const FILM = { src: '/how-it-works.mp4', poster: '/how-it-works.jpg', label: '▶ How it works' };
+const film = (props = {}) => el('video', { class: 'film', src: FILM.src, poster: FILM.poster, controls: true, playsinline: true, autoplay: true, preload: 'auto', 'aria-label': 'How it works: a film of two minutes', ...props });
+
 export function createUI(app) {
   const S = app.S;
   const mine = () => S.me && S.members.get(S.me.slot);
@@ -75,7 +79,8 @@ export function createUI(app) {
     if (r.exchangeAt) facts.push(el('span', {}, '📅 gifts on ', el('b', { text: app.dateText(r.exchangeAt) })));
     facts.push(el('span', {}, '🏠 ', el('b', { text: `${r.count}/10` }), ' inside'));
     const note = el('p', { class: 'note', role: 'status' });
-    gateCard.append(kick, el('h1', { text: r.title }), el('p', { class: 'sub', text: `Hosted by ${r.host}` }), el('div', { class: 'facts' }, facts));
+    const watch = el('button', { type: 'button', class: 'ghost tiny watch', text: FILM.label, onclick: () => { const v = film(); watch.replaceWith(v); v.play?.().catch(() => {}); } });
+    gateCard.append(kick, el('h1', { text: r.title }), el('p', { class: 'sub', text: `Hosted by ${r.host}` }), el('div', { class: 'facts' }, facts), watch);
     if (r.phase !== 'lobby') gateCard.append(el('p', { class: 'warn', text: 'The names are already drawn. If you are already in this house, sign in the same way you did before (same name and PIN).' }));
     else gateCard.append(el('p', { text: app.C.intro.text }));
     if (o.googleClientId) {
@@ -85,12 +90,21 @@ export function createUI(app) {
     }
     const name = el('input', { placeholder: 'Your name', maxlength: 20, autocomplete: 'nickname', value: localStorage.getItem('ss-name') || '' });
     const pin = el('input', { placeholder: '4-digit PIN', inputmode: 'numeric', pattern: '\\d{4}', maxlength: 4, autocomplete: 'off' });
+    // the host made a new PIN for you: it lets you in once, then you choose your own
+    const own = el('input', { placeholder: 'Your own new PIN', inputmode: 'numeric', pattern: '\\d{4}', maxlength: 4, autocomplete: 'off', 'aria-label': 'Your own new PIN, 4 digits' });
+    const go = el('button', { class: 'primary', type: 'submit', text: r.phase === 'lobby' ? 'Join the house' : 'Sign back in' });
+    const help = el('p', { class: 'small', text: r.phase === 'lobby' ? 'Make up a PIN and remember it. You stay signed in for 20 days; after that you come back with the same name and PIN.' : 'Forgot your PIN? The host can make you a new one, in the house panel 🏠.' });
     const form = el('form', { class: 'guest', onsubmit: async (e) => {
       e.preventDefault(); note.textContent = 'Opening the door…';
-      try { await post('/auth/guest', { code: S.code, name: name.value, pin: pin.value }); localStorage.setItem('ss-name', name.value.trim()); app.onSignedIn(); }
-      catch (err) { note.textContent = err.message; }
-    } }, el('div', { class: 'row' }, name, pin), el('button', { class: 'primary', type: 'submit', text: r.phase === 'lobby' ? 'Join the house' : 'Sign back in' }),
-      el('p', { class: 'small', text: 'Make up a PIN and remember it. You stay signed in for a day; after that you come back with the same name and PIN.' }));
+      try {
+        const a = await post('/auth/guest', { code: S.code, name: name.value, pin: pin.value, own: own.value });
+        if (a.choose) {
+          name.disabled = pin.disabled = true; form.insertBefore(own, go); go.textContent = 'Save and go in'; note.textContent = '';
+          help.textContent = `Hi ${a.name}! That PIN works once. Now choose your own 4 digits. You need them when you come back.`; own.focus(); return;
+        }
+        localStorage.setItem('ss-name', name.value.trim()); app.onSignedIn();
+      } catch (err) { note.textContent = err.message; }
+    } }, el('div', { class: 'row' }, name, pin), go, help);
     gateCard.append(form);
     if (o.devLogin) {
       const dn = el('input', { placeholder: 'Test host name', maxlength: 20 });
@@ -220,7 +234,7 @@ export function createUI(app) {
   function openModal(kind, build, id = null, onClose = null) {
     const prev = modalOnClose; modalOnClose = null; prev && prev();
     modalKind = kind; modalId = id; modalRefresh = build; modalOnClose = onClose;
-    sheet.className = { pins: 'board', dropView: 'bignote' }[kind] || '';      // the board in the garden, and one note from it
+    sheet.className = { pins: 'board', dropView: 'bignote', film: 'filmbox' }[kind] || '';      // the board in the garden, and one note from it
     sheet.replaceChildren(...parts(build()));
     modal.classList.remove('hidden');
   }
@@ -278,7 +292,9 @@ export function createUI(app) {
           el('span', { class: 'presence', text: on ? 'Online' : 'Offline' })),
         m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
         m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
-        m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null));
+        m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
+        me.admin && m.guest && !picking ? el('button', { type: 'button', class: 'ghost tiny', title: `${m.name} forgot their PIN`, text: '🔑 New PIN', onclick: () => ask({ kicker: 'forgot their PIN?', title: `Make a new PIN for ${m.name}?`,
+          text: `Their old PIN stops working. You get a new one to give to ${m.name}. Everyone in the house sees that you did this.`, yes: 'Make a new PIN', onYes: () => app.send({ t: 'pin', slot: m.slot }), onNo: openModalAgain }) }) : null));
     };
     const del = el('button', { type: 'button', class: 'primary', onclick: () => {
       const gone = all.filter(m => picked.has(m.slot)), names = gone.map(m => m.name).join(', ');
@@ -294,17 +310,26 @@ export function createUI(app) {
         canDelete ? el('button', { id: 'pickBtn', type: 'button', class: 'ghost tiny', text: picking ? 'Cancel' : '🗑 Delete', 'aria-label': picking ? 'Cancel deleting' : 'Delete people', onclick: () => setPicking(!picking) }) : null),
       el('ul', { class: 'people' }, all.map(row)), picking ? el('div', { class: 'people-del' }, del) : null);
   }
+  // the new PIN, for the host's eyes only. The house keeps no readable copy, so it is shown once
+  function showPin(slot, pin) {
+    const who = app.nameOf(slot), text = `Your new PIN for our Secret Santa house: ${pin}. Sign in as "${who}" and choose your own PIN: ${app.inviteLink()}`;
+    openModal('pin', () => [closeX(), el('span', { class: 'kicker', text: 'only you see this' }), el('h2', { text: `New PIN for ${who}` }), el('p', { class: 'bigpin', text: pin }),
+      el('p', { class: 'ask-text', text: `Send it to ${who} now, because it is shown only once. It lets them in one time, and then they choose their own PIN.` }),
+      el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: 'Copy the message', onclick: async () => { try { await navigator.clipboard.writeText(text); app.toast('Copied'); } catch { app.toast(pin); } } }),
+        el('button', { type: 'button', class: 'green', text: 'Send it', onclick: () => shareText(text) }))]);
+  }
+  async function shareText(text, url) {                      // the phone's own share sheet, or WhatsApp in a browser. The link goes separately, so it is not in the message twice
+    if (navigator.share) { try { await navigator.share(url ? { text, url } : { text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    window.open('https://wa.me/?text=' + encodeURIComponent(url ? `${text} ${url}` : text), '_blank', 'noopener');
+  }
+  function openFilm() { openModal('film', () => [closeX(), el('h2', { text: 'How it works' }), film(), el('p', { class: 'small', text: 'Two minutes: joining, the draw, secret notes, hints and tasks, and the reveal.' })], null, () => { sheet.querySelector('video')?.pause(); app.filming(false); }); app.filming(true); }
   function openModalAgain() { openModal('house', buildHouse); }   // back to the list with the same people ticked
   function refreshPeople() { $('#peopleBox')?.replaceWith(buildPeople()); }
   function buildHouse() {
     shownPeople = S.members.size;
     const r = S.room, me = S.me, lobby = r.phase === 'lobby';
     const link = app.inviteLink();
-    const share = async () => {
-      const text = `Join our Secret Santa house "${r.title}" 🎄 ${link}`;
-      if (navigator.share) { try { await navigator.share({ title: r.title, text, url: link }); return; } catch {} }
-      window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
-    };
+    const share = () => shareText(`Join our Secret Santa house "${r.title}" 🎄`, link);
     const copy = async () => { try { await navigator.clipboard.writeText(link); app.toast('Invite link copied 🎄'); } catch { app.toast(link); } };
     const facts = el('div', { class: 'facts' },
       r.budget ? el('span', {}, '🎁 ', el('b', { text: r.budget })) : null,
@@ -342,6 +367,7 @@ export function createUI(app) {
       out.push(box2);
     }
     out.push(el('div', { class: 'row me' },
+      el('button', { type: 'button', class: 'ghost', text: FILM.label, onclick: openFilm }),
       el('button', { type: 'button', class: 'ghost', text: 'Change my character', onclick: () => { closeModal(); app.openCreator(); } }),
       r.phase === 'revealed' ? el('button', { type: 'button', class: 'green', text: '📸 Group photo by the tree', onclick: () => { closeModal(); app.groupPhoto(); } }) : null,
       r.phase === 'revealed' ? el('button', { type: 'button', class: 'ghost', text: 'Watch the reveal again', onclick: () => { closeModal(); app.replayReveal(); } }) : null,
@@ -387,9 +413,13 @@ export function createUI(app) {
       if (!giftee) return [closeX(), el('p', { text: 'Names are not drawn yet, so you have no giftee to leave this for.' })];
       const kinds = el('div', { class: 'seg' }, [['hint', 'Hint ?'], ['task', 'Task !']].map(([k, l]) => el('button', { type: 'button', class: st.kind === k ? 'on' : '', text: l, onclick: () => { st.kind = k; refreshModal('dropForm'); } })));
       const text = el('textarea', { rows: 3, maxlength: 280, value: st.text, placeholder: st.kind === 'hint' ? 'A clue about your gift… (“It\'s something you can wear”)' : 'A fun task… (“Send a selfie in a Santa hat to the chat”)', oninput: (e) => { st.text = e.target.value; } });
+      const { set, max } = S.tasks, isTask = st.kind === 'task', full = isTask && set >= max;
       const help = { hint: 'Hints are clues about your gift.', task: 'Tasks are little dares. When they do it, you confirm and they get a ⭐.' }[st.kind];
-      return [closeX(), el('span', { class: 'kicker', text: `leave a ${st.kind} in the house` }), el('h2', { text: st.kind === 'hint' ? 'Drop a hint' : 'Set a task' }),
-        kinds, el('p', { class: 'small', text: help }),
+      const top = [closeX(), el('span', { class: 'kicker', text: `leave a ${st.kind} in the house` }), el('h2', { text: !isTask ? 'Drop a hint' : full ? `All ${max} tasks are set` : `Set task ${set + 1} of ${max}` }), kinds];
+      if (full) return [...top, el('p', { text: `You can set ${max} tasks for ${giftee.name}, and you have used them all. Hints have no limit.` }),
+        el('p', { class: 'small', text: 'Changed your mind? Open a task that is not finished yet and remove it. Then you can set a new one.' }),
+        el('div', { class: 'row end' }, el('button', { type: 'button', class: 'primary', text: 'See the tasks', onclick: () => openPins('task') }))];
+      return [...top, el('p', { class: 'small', text: help }),
         el('div', { class: 'field' }, el('span', { text: 'For' }), el('b', { class: 'forwho', text: `${giftee.name} 🎁 (your giftee)` }), el('span', { text: 'Something for everyone? Use the group chat 💬' })),
         el('label', { class: 'field' }, el('span', { text: 'Says' }), text),
         el('div', { class: 'field' }, el('span', { text: 'Signed' }), el('b', { class: 'forwho', text: 'Your Secret Santa 🎅' })),
@@ -399,11 +429,12 @@ export function createUI(app) {
             if (!st.text.trim()) { text.focus(); return; }
             const g = myGiftee(); if (!g) { refreshModal('dropForm'); return; }
             app.send({ t: 'drop', kind: st.kind, to: g.slot, text: st.text, santa: true, L: spot.L, x: spot.x, z: spot.z });
-            closeModal(); app.toast('🎅 Dropped. Nobody saw a thing…');
+            closeModal(); app.toast(isTask ? `🎅 Task ${set + 1} of ${max} dropped. Nobody saw a thing…` : '🎅 Dropped. Nobody saw a thing…');
           } }))];
     };
     openModal('dropForm', build);
   }
+  function tasksChanged() { refreshModal('dropForm'); }     // you set or removed a task on another device while the form is open
   // ───────── the poster board in the garden: every hint and task in one list ─────────
   const pinFrom = (d) => (d.santa ? (d.mine ? 'You, signed as Secret Santa 🎅' : d.to === S.me.slot ? 'Your Secret Santa 🎅' : `${app.nameOf(d.to)}'s Secret Santa 🎅`) : d.mine ? 'You' : d.from);
   const pinFor = (d) => (d.to === 'all' ? 'everyone' : d.to === S.me.slot ? 'you' : app.nameOf(d.to));
@@ -425,7 +456,7 @@ export function createUI(app) {
     const note = (d) => {
       const acts = pinActs(d);
       return paper(`${d.kind} ${d.status || ''}`, d.id,
-        el('button', { type: 'button', class: 'pn-read', title: 'Open this note', onclick: () => app.openPin(d) }, head(d.kind, pinFor(d), d.to === S.me.slot), el('span', { class: 'pn-text', text: d.text }), el('span', { class: 'pn-from', text: `From ${pinFrom(d).replace(/^You\b/, 'you')}` })),
+        el('button', { type: 'button', class: 'pn-read', title: 'Open this note', onclick: () => app.openPin(d) }, head(d.kind, pinFor(d), d.to === S.me.slot), el('span', { class: 'pn-text', text: d.text }), el('span', { class: 'pn-from', text: `From ${pinFrom(d).replace(/^You/, 'you')}` })),
         d.kind !== 'task' ? null : d.status === 'ok' ? el('span', { class: 'pn-stamp', text: `Done by ${d.doer} ⭐` }) : el('span', { class: 'pn-state', text: d.status === 'done' ? `${d.doer} says it's done` : 'Not done yet' }),
         acts.length ? el('div', { class: 'pn-acts' }, acts) : null);
     };
@@ -474,7 +505,7 @@ export function createUI(app) {
     gate, hideGate, creator,
     openDrawer, closeDrawer, toggleDrawer, drawerOpen, drawerTab: () => tab,
     setChat, addChat, setMail, addMail,
-    openHouse, openStockings, wishChanged, giftChanged, dropForm, dropView, dropChanged, openPins, giftTag, ask,
+    openHouse, openFilm, showPin, openStockings, wishChanged, giftChanged, dropForm, dropView, dropChanged, tasksChanged, openPins, giftTag, ask,
     renderMembers, renderRoom,
     modalOpen: () => !!modalKind || !creatorEl.classList.contains('hidden') || !gateEl.classList.contains('hidden'),
     closeTop: () => { if (modalKind) { closeModal(); return true; } if (drawerOpen()) { closeDrawer(); return true; } if (!creatorEl.classList.contains('hidden') && cCanCancel) { closeCreator(false); return true; } return false; },

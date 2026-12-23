@@ -349,6 +349,7 @@ FLOORS[8] = {
     for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(r() * W, r() * W, 1 + r() * 2, 1 + r() * 2); }
   },
   build(b, { L, R, rect, round, r, fx, uv, scene, lite, F, T }) {
+    round(0.14, 0.14, 0.42);                                                   // the New Year clock stands here (CLOCK_AT in newyear.js)
     const SL = '#8a5a3a', sat = { m: 'satin' }, M = { m: 'metal' }, gr = { m: 'grain' }, E = 6.24, snow = (w, d, x, y, z, h = 0.1) => b.rbox(w, h, d, Math.min(h * 0.45, 0.06), SNOW, x, y, z);
     // two screens of cedar slats keep the wind off; the sign and the champions hang on them
     for (const [on, s] of [[L, 1], [R, -1]]) on(-1.27, () => { b.pane(4.16, 2.72, SL, 0, 1.42, 0.13, { m: 'slat', nx: 8, ny: 12, shadeAt: (x, y) => 0.62 + 0.3 * y / 2.7 + 0.5 * Math.exp(-(2.78 - y) / 0.4) }); b.box(4.16, 2.72, 0.08, '#4a3020', 0, 1.42, 0.08); for (const x of [-2.08, 0, 2.08]) b.box(0.09, 2.86, 0.1, STEEL, x, 1.43, 0.02); for (const x of [-2.1, 2.1]) b.box(0.07, 2.86, 0.18, STEEL, x, 1.43, 0.1); b.box(4.3, 0.09, 0.26, STEEL, 0, 2.88, 0.1); b.box(4.1, 0.022, 0.024, '#ffd68c', 0, 2.82, 0.17, { m: 'glow' }); b.box(4.2, 0.1, 0.16, STEEL, 0, 0.06, 0.1); snow(4.24, 0.24, 0, 2.96, 0.1, 0.11); });

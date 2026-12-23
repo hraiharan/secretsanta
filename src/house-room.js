@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { drawCircle } from './draw.js';
 import { hashPin, randomId, cleanName } from './auth.js';
 import * as T from './games/tables.js';
-import { PAY, SHOP } from '../public/shared/shop.js';
+import { PAY, SHOP, MOVES } from '../public/shared/shop.js';
 
 export const MAX_MEMBERS = 10;
 export const SNOWMAN_PIECES = 10;
@@ -15,9 +15,11 @@ const COSTUMES = ['tiger', 'bunny', 'bear', 'cat', 'bob', 'tropical', 'office', 
 const HAIRSTYLES = ['long', 'short'];
 const STYLES = ['story', 'anime', 'clay', 'paper', 'doll'];   // how the character is made (public/people.js)
 const KINDS = ['hint', 'task', 'note'];
+const MAX_TASKS = 3;         // how many tasks a Santa can set for their giftee in one draw (hints have no limit)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
 const line = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const newPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
 const para = (s, n) => String(s ?? '').replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const num = (v, a, b, d = 0) => (Number.isFinite(+v) ? clamp(+v, a, b) : d);
 const isoDate = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) ? v : '');
@@ -72,6 +74,8 @@ export class HouseRoom extends DurableObject {
     // when someone was last connected, their coins, good luck for their next game, and what they bought (houses made before this existed get the columns here)
     const cols = new Set(this.rows('PRAGMA table_info(members)').map(c => c.name));
     for (const [c, type] of [['seen', 'INTEGER DEFAULT 0'], ['coins', `INTEGER DEFAULT ${PAY.start}`], ['luck', 'INTEGER DEFAULT 0'], ['has', "TEXT DEFAULT ''"]]) if (!cols.has(c)) this.sql.exec(`ALTER TABLE members ADD COLUMN ${c} ${type}`);
+    // temp = 1: the host made this PIN, so its owner picks a new one the first time they use it
+    if (!this.rows('PRAGMA table_info(guests)').some(c => c.name === 'temp')) this.sql.exec('ALTER TABLE guests ADD COLUMN temp INTEGER DEFAULT 0');
     this.pos = new Map();    // sub → last position (memory only, too chatty to store)
     this.rate = new Map();   // `${sub}:${kind}` → [tokens, last]
     this.tables = {};        // the game tables (loaded from storage when first needed)
@@ -152,8 +156,9 @@ export class HouseRoom extends DurableObject {
     return { ...r, count: this.one('SELECT COUNT(*) AS n FROM members').n };
   }
   async isMember(sub) { return !!this.member(sub); }
-  // Guest sign-in: a new name claims a seat (lobby only); a known name needs its PIN.
-  async guest(name, pin) {
+  // Guest sign-in: a new name claims a seat (lobby only); a known name needs its PIN. After the host has reset a PIN, the new one works
+  // once: its owner has to choose their own (own) before they are let in. So the host can't quietly keep a key to somebody else's secrets.
+  async guest(name, pin, own = '') {
     if (!this.owner()) return { error: 'That house does not exist.' };
     name = cleanName(name); pin = String(pin ?? '');
     if (!name) return { error: 'Type your name first.' };
@@ -165,7 +170,13 @@ export class HouseRoom extends DurableObject {
       if (await hashPin(pin, g.salt) !== g.hash) {
         const fails = g.fails + 1;
         this.sql.exec('UPDATE guests SET fails = ?, lock_until = ? WHERE lname = ?', fails >= 5 ? 0 : fails, fails >= 5 ? now + 10 * 60000 : 0, lname);
-        return { error: `“${g.name}” is already in this house and that PIN is not right. If that's not you, pick another name.` };
+        return { error: `“${g.name}” is already in this house and that PIN is not right. If that's not you, pick another name.${this.phase() === 'lobby' ? '' : ' Forgot it? The host can make you a new one.'}` };
+      }
+      if (g.temp) {
+        own = String(own ?? ''); if (!own) return { choose: true, name: g.name };
+        if (!/^\d{4}$/.test(own)) return { error: 'The PIN is 4 digits.' };
+        if (own === pin) return { error: 'Pick a different PIN from the one the host gave you.' };
+        const salt = randomId(8); this.sql.exec('UPDATE guests SET salt = ?, hash = ?, temp = 0 WHERE lname = ?', salt, await hashPin(own, salt), lname);
       }
       this.sql.exec('UPDATE guests SET fails = 0, lock_until = 0 WHERE lname = ?', lname);
       return { sub: g.sub, name: g.name };
@@ -214,9 +225,9 @@ export class HouseRoom extends DurableObject {
   welcome(sub) {
     const me = this.member(sub), phase = this.phase(), draw = this.drawNo();
     const chat = this.rows('SELECT id, sub, name, text, ts FROM chat ORDER BY id DESC LIMIT 200').reverse().map(c => this.chatView(c));
-    return { t: 'welcome', you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest', bought: this.bought(sub) },
+    return { t: 'welcome', now: Date.now(), you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest', bought: this.bought(sub) },
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
-      giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub),
+      giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub), tasks: this.tasksOf(sub),
       music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), now: Date.now(),
       tables: Object.keys(T.GAMES).map(id => this.table(id)).filter(t => !T.blank(t)).map(t => ({ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined })),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
@@ -230,7 +241,10 @@ export class HouseRoom extends DurableObject {
     return { giftee: asSanta.map(r => ({ mine: !!r.by_santa, text: r.text, ts: r.ts })), santa: asGiftee.map(r => ({ mine: !r.by_santa, text: r.text, ts: r.ts })) };
   }
   // ───────── hints / tasks / notes ─────────
+  // a finished task that was taken down again stays in the table as 'gone': nobody sees it, but it still counts, so nobody can hand out more than MAX_TASKS stars
+  tasksOf(sub) { return { set: this.one('SELECT COUNT(*) AS n FROM drops WHERE author = ? AND draw = ? AND kind = \'task\'', sub, this.drawNo()).n, max: MAX_TASKS }; }
   dropVisible(d, viewer) {
+    if (d.status === 'gone') return false;
     if (d.santa && d.draw !== this.drawNo()) return false;            // signed by a Santa from an old draw
     if (d.private && d.target !== viewer && d.author !== viewer) return false;
     return true;
@@ -343,7 +357,7 @@ export class HouseRoom extends DurableObject {
     if (m.t === 'pos') {
       if (this.limited(sub, 'pos', 25, 30)) return;
       const p = m.p; if (!p || typeof p !== 'object') return;
-      const pos = { x: num(p.x, -20, 9.5), y: num(p.y, -1, 9), z: num(p.z, -9.5, 23), L: Math.round(num(p.L, 0, TOP)), yaw: num(p.yaw, -10, 10), mv: p.mv ? 1 : 0, sit: p.sit ? 1 : 0 };
+      const pos = { x: num(p.x, -20, 13.5), y: num(p.y, -1, 9), z: num(p.z, -9.5, 33), L: Math.round(num(p.L, 0, TOP)), yaw: num(p.yaw, -10, 10), mv: p.mv ? 1 : 0, sit: p.sit ? 1 : 0 };
       this.pos.set(sub, pos); this.toAll({ t: 'pos', slot, p: pos }, sub); return;
     }
     if (this.limited(sub, 'live', 18, 40)) return;
@@ -379,7 +393,7 @@ export class HouseRoom extends DurableObject {
         const item = SHOP.find(i => i.id === m.id), has = owns(me); if (!item) return;
         const mine = Object.hasOwn(has, item.id), left = (me.coins || 0) - (mine ? 0 : item.price);
         if (left < 0) return err(`That costs ${item.price} coins and you have ${me.coins || 0}.`);
-        if (!item.once) has[item.id] = mine ? (m.on ? 1 : 0) : 1;
+        if (!item.once) has[item.id] = !mine ? 1 : item.kind === 'move' ? 1 : item.looks ? Math.round(num(m.on, 0, item.looks.length)) : m.on ? 1 : 0;
         this.sql.exec('UPDATE members SET coins = ?, has = ? WHERE sub = ?', left, JSON.stringify(has), sub);
         this.toAll({ t: 'bought', slot, id: item.id, coins: left, has, fresh: mine ? 0 : 1 }); return;
       }
@@ -428,7 +442,12 @@ export class HouseRoom extends DurableObject {
         if (this.limited(sub, 'call', 1 / 15, 2)) return err('You just called everyone. Give them a moment.');
         this.toAll({ t: 'call', slot, id: t.id }, sub); this.send(ws, { t: 'called', id: t.id }); return;
       }
-      case 'emote': if (this.limited(sub, 'say', 2, 4)) return; this.toAll({ t: 'emote', slot, e: line(m.e, 12) }, sub); return;
+      case 'emote': {
+        if (this.limited(sub, 'say', 2, 4)) return;
+        const mv = /^move:(.*)$/.exec(String(m.e));                         // a dance or a wave; the special ones have to be yours
+        if (mv && (!MOVES.some(q => q.id === mv[1]) || (SHOP.some(i => i.id === mv[1]) && !owns(me)[mv[1]]))) return;
+        this.toAll({ t: 'emote', slot, e: line(m.e, 12) }, sub); return;
+      }
 
       case 'char': {
         if (slow('char')) return;
@@ -485,9 +504,10 @@ export class HouseRoom extends DurableObject {
       }
       case 'drop': {
         if (slow('drop')) return;
-        if (this.one('SELECT COUNT(*) AS n FROM drops').n >= 120) return err('The house is full of notes! Remove some old ones first.');
+        if (this.one('SELECT COUNT(*) AS n FROM drops WHERE status != \'gone\'').n >= 120) return err('The house is full of notes! Remove some old ones first.');
         const kind = KINDS.includes(m.kind) ? m.kind : 'note', text = para(m.text, 280);
         if (!text) return err('Write something first.');
+        if (kind === 'task' && this.tasksOf(sub).set >= MAX_TASKS) return err(`You can set ${MAX_TASKS} tasks, and all ${MAX_TASKS} are used.`);
         let target = 'all';
         if (m.to !== 'all') { const tm = this.one('SELECT sub FROM members WHERE slot = ?', +m.to); if (!tm) return err('That person is not in the house.'); target = tm.sub; }
         const santa = m.santa ? 1 : 0;
@@ -497,7 +517,8 @@ export class HouseRoom extends DurableObject {
         }
         const priv = m.private && target !== 'all' ? 1 : 0;
         this.pushDrop(this.one('INSERT INTO drops (draw, author, target, kind, text, santa, private, L, x, z, status, doer, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) RETURNING *',
-          this.drawNo(), sub, target, kind, text, santa, priv, m.L ? 1 : 0, num(m.x, -19, 8.8), num(m.z, -8.8, 22), kind === 'task' ? 'open' : '', Date.now()));
+          this.drawNo(), sub, target, kind, text, santa, priv, m.L ? 1 : 0, num(m.x, -19, 13), num(m.z, -8.8, 32), kind === 'task' ? 'open' : '', Date.now()));
+        if (kind === 'task') this.toSub(sub, { t: 'tasks', tasks: this.tasksOf(sub) });
         return;
       }
       case 'dropDone': {
@@ -528,7 +549,8 @@ export class HouseRoom extends DurableObject {
       case 'dropDel': {
         const d = this.one('SELECT * FROM drops WHERE id = ?', +m.id);
         if (!d || d.author !== sub) return;          // only the person who wrote it can take it down
-        this.sql.exec('DELETE FROM drops WHERE id = ?', d.id);
+        if (d.status === 'ok') this.sql.exec('UPDATE drops SET status = \'gone\' WHERE id = ?', d.id); else this.sql.exec('DELETE FROM drops WHERE id = ?', d.id);
+        if (d.kind === 'task') this.toSub(sub, { t: 'tasks', tasks: this.tasksOf(sub) });      // an unfinished task that is taken down can be set again
         this.toAll({ t: 'dropDel', id: d.id }); return;
       }
 
@@ -550,7 +572,7 @@ export class HouseRoom extends DurableObject {
         this.set('draw', this.drawNo() + 1); this.set('phase', 'drawn');
         await this.schedule();
         const room = this.roomInfo();
-        this.toEach(s => ({ t: 'phase', phase: 'drawn', room, giftee: this.gifteeOf(s), drops: this.dropsFor(s), mail: this.mailFor(s, this.drawNo()) }));
+        this.toEach(s => ({ t: 'phase', phase: 'drawn', room, giftee: this.gifteeOf(s), drops: this.dropsFor(s), tasks: this.tasksOf(s), mail: this.mailFor(s, this.drawNo()) }));
         return;
       }
       case 'undraw': {                           // "redraw": back to the lobby, everyone gets a new giftee on the next draw
@@ -562,6 +584,15 @@ export class HouseRoom extends DurableObject {
         return;
       }
       case 'reveal': if (!admin || phase !== 'drawn') return; this.reveal(); await this.schedule(); return;
+      case 'pin': {                              // a guest forgot their PIN: the host gets a new one to pass on. Everybody in the house is told.
+        if (!admin) return;
+        if (this.limited(sub, 'pin', 0.2, 5)) return err('Slow down a little 🙂');
+        const t = this.one('SELECT * FROM members WHERE slot = ?', +m.slot), g = t && this.one('SELECT lname FROM guests WHERE sub = ?', t.sub);
+        if (!g) return err('Only guests have a PIN. Everybody else signs in with Google.');
+        const pin = newPin(), salt = randomId(8);
+        this.sql.exec('UPDATE guests SET salt = ?, hash = ?, temp = 1, fails = 0, lock_until = 0 WHERE lname = ?', salt, await hashPin(pin, salt), g.lname);
+        this.send(ws, { t: 'pin', slot: t.slot, pin }); this.toAll({ t: 'pinNew', slot: t.slot }, sub); return;
+      }
       case 'kick': {
         if (!admin) return;
         if (phase !== 'lobby') return err('Redraw first: people can only be removed before the names are drawn.');

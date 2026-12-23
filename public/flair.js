@@ -6,7 +6,7 @@ const Q = Math.PI / 2, STAR = ['#ffd35c', '#fff3c4', '#ffb84d', '#bfe9ff'].map(c
 
 export function createFlair({ sceneNow, px, reduced, hidden, sound }) {
   // ───────── all the little lights are one cloud of points, so they cost one draw call together ─────────
-  const N = reduced ? 260 : 1100, pos = new Float32Array(N * 3), tint = new Float32Array(N * 3), look = new Float32Array(N * 2), dots = Array.from({ length: N }, () => ({ life: 0, all: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, size: 0 }));
+  const N = reduced ? 260 : 2600, pos = new Float32Array(N * 3), tint = new Float32Array(N * 3), look = new Float32Array(N * 2), dots = Array.from({ length: N }, () => ({ life: 0, all: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, size: 0 }));
   const geo = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', pos, 3], ['tint', tint, 3], ['look', look, 2]]) { const t = new THREE.BufferAttribute(a, n); t.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, t); }
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { px: { value: 60 } },
     vertexShader: 'attribute vec3 tint; attribute vec2 look; uniform float px; varying vec3 vC; varying float vA; void main() { vC = tint; vA = look.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, look.x * px); }',
@@ -28,8 +28,31 @@ export function createFlair({ sceneNow, px, reduced, hidden, sound }) {
       const s = shells[i]; if ((s.in -= dt) > 0) continue; if (!s.v) { s.v = 9; sound('up'); }
       s.y += s.v * dt; s.v = Math.max(2, s.v - 5 * dt); spark(STAR[0], s.x + r(0.02), s.y, s.z + r(0.02), r(0.1), -0.6, r(0.1), 0.2, 0.4);
       if (s.y < s.top) continue; shells.splice(i, 1); sound('bang');
+      if (s.kind) { open(s); continue; }
       const n = reduced ? 26 : 84; for (let k = 0; k < n; k++) { const u = 1 - 2 * (k + 0.5) / n, a = k * 2.39996, w = Math.sqrt(1 - u * u), v = 3.9 * (0.86 + Math.random() * 0.2); spark(k % 3 ? s.c : s.c2, s.x, s.y, s.z, Math.cos(a) * w * v, u * v + 0.5, Math.sin(a) * w * v, (k % 4 ? 0.36 : 0.62) + Math.random() * 0.16, 1.05 + Math.random() * 0.6, 1.5, 1.7); }
     }
+  }
+
+  // ───────── the big show on New Year's Eve. view = what the camera sees: { o: the middle, r: to the right, u: up, f: away from you, w, h }.
+  // So the rockets burst inside the picture on every screen, most of them in the sky behind the roof.
+  const GOLD = new THREE.Color('#ffc95e'), WHITE = new THREE.Color('#fff6e0'), spot = (v, x, y, z) => v.o.clone().addScaledVector(v.r, x * v.w / 2).addScaledVector(v.u, y * v.h / 2).addScaledVector(v.f, z);
+  function show(v, roof, end) {
+    const back = roof && Math.random() < 0.72, side = Math.random() < 0.5 ? -1 : 1, p = spot(v, back ? side * (0.3 + Math.random() * 0.62) : r(0.85), back ? 0.3 + Math.random() * 0.6 : 0.42 + Math.random() * 0.45, back ? 13 : -7), i = Math.random() * 10 | 0;
+    shells.push({ in: 0, x: p.x, z: p.z, y: p.y - 3.2, top: p.y, c: pick(SHELL), c2: pick(SHELL), v: 0, view: v, kind: end ? 3 : i < 4 ? 1 : i < 6 ? 2 : i < 8 ? 3 : 4, k: (0.95 + Math.random() * 0.6) * (end ? 1.2 : 1) });
+  }
+  function open(s) {
+    const v = s.view, n = reduced ? 24 : s.kind === 2 ? 60 : 96;
+    for (let k = 0; k < n; k++) {
+      const a = k * 2.39996, u = 1 - 2 * (k + 0.5) / n, w = Math.sqrt(1 - u * u), f = 4.1 * s.k * (0.88 + Math.random() * 0.16);
+      if (s.kind === 2) { const b = k / n * Math.PI * 2, c = Math.cos(b) * f, d = Math.sin(b) * f; spark(k % 2 ? s.c : WHITE, s.x, s.y, s.z, v.r.x * c + v.u.x * d, v.r.y * c + v.u.y * d + 0.3, v.r.z * c + v.u.z * d, 0.5, 1.3 + Math.random() * 0.3, 1.1, 1.7); }        // a ring
+      else if (s.kind === 3) spark(k % 5 ? GOLD : WHITE, s.x, s.y, s.z, Math.cos(a) * w * f * 1.05, u * f + 1.1, Math.sin(a) * w * f * 1.05, 0.34 + Math.random() * 0.2, 1.9 + Math.random() * 1.1, 2.1, 1.55);          // a golden willow, which hangs in the sky for a while
+      else { const inner = s.kind === 4 && k % 2, q = inner ? 0.5 : 1; spark(inner ? s.c2 : k % 6 ? s.c : WHITE, s.x, s.y, s.z, Math.cos(a) * w * f * q, u * f * q + 0.5, Math.sin(a) * w * f * q, (k % 4 ? 0.36 : 0.6) + Math.random() * 0.14, 1.1 + Math.random() * 0.6, 1.5, 1.7); }
+    }
+  }
+  function write(v, text, roof) {                                      // numbers made of sparks: every spark flies from the middle to its own place and stays there for a moment
+    const c = document.createElement('canvas'), W = c.width = 92, H = c.height = 30, g = c.getContext('2d'); g.font = '700 34px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(text, W / 2, H / 2 + 2, W);
+    const d = g.getImageData(0, 0, W, H).data, wide = v.w > v.h * 1.2, p = roof ? spot(v, wide ? -0.6 : 0, wide ? 0.5 : 0.36, -8) : spot(v, 0, 0.55, -8), k = Math.min(v.w * (roof && wide ? 0.32 : 0.86), 10) / W, step = reduced ? 4 : 2; sound('bang');
+    for (let y = 0; y < H; y += step) for (let x = (y / step) % 2 * step / 2; x < W; x += step) { if (d[(y * W + Math.floor(x)) * 4 + 3] < 128) continue; const a = (x - W / 2) * k * 3.2, b = (H / 2 - y) * k * 3.2; spark(Math.random() < 0.7 ? GOLD : WHITE, p.x, p.y, p.z, v.r.x * a + v.u.x * b, v.r.y * a + v.u.y * b, v.r.z * a + v.u.z * b, 0.42 + Math.random() * 0.1, 3.4 + Math.random() * 0.9, 0.05, 3.2); }
   }
 
   // ───────── the penguin: it walks exactly where you walked, a few steps behind, so it never ends up inside a table ─────────
@@ -63,5 +86,5 @@ export function createFlair({ sceneNow, px, reduced, hidden, sound }) {
     for (const [slot, q] of pets) if (q.seen !== t) { q.g.removeFromParent(); pets.delete(slot); }
     if (shells.length) launch(dt); if (alive || cloud.visible || dots[(at + N - 1) % N].life > 0) drift(dt, t);
   }
-  return { update, fireworks, busy: () => shells.length > 0 };
+  return { update, fireworks, show, write, busy: () => shells.length > 0 };
 }

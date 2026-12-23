@@ -13,6 +13,17 @@ main { position: relative; max-width: 760px; margin: 0 auto; padding: 56px 20px 
 .steps li { background: rgba(255,255,255,.72); backdrop-filter: blur(6px); border-radius: 16px; padding: 12px; display: grid; gap: 4px; }
 .steps b { font-weight: 600; }
 .steps span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+/* the how-it-works film: a picture with a play button, until you press it */
+.film { position: relative; margin: 0 0 30px; border-radius: 24px; overflow: hidden; aspect-ratio: 16 / 9; box-shadow: var(--shadow); background: #dfe7f1; }
+.film video, .film img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.film button { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border-radius: 0; background: none; box-shadow: none; display: block; }
+.film button:hover { transform: none; } .film button:focus-visible { outline-offset: -6px; }
+.play { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 6px rgba(255, 255, 255, .85), 0 14px 34px rgba(30, 20, 40, .35); transition: transform .2s; }
+.play::after { content: ''; position: absolute; left: 33px; top: 24px; border-left: 27px solid #fff; border-top: 18px solid transparent; border-bottom: 18px solid transparent; }
+.film button:hover .play { transform: scale(1.07); }
+.film-t { position: absolute; left: 16px; bottom: 16px; padding: 9px 16px; border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px rgba(30, 20, 40, .2); font-size: 17px; }
+.film-t b { font-weight: 600; } .film-t small { color: var(--muted); font-size: 14px; margin-left: 4px; }
+@media (max-width: 680px) { .film { border-radius: 18px; } .play { width: 64px; height: 64px; margin: -32px 0 0 -32px; } .play::after { left: 25px; top: 18px; border-left-width: 21px; border-top-width: 14px; border-bottom-width: 14px; } .film-t { left: 10px; bottom: 10px; padding: 6px 12px; font-size: 15px; } }
 .card { background: var(--paper); border-radius: 24px; padding: 22px 22px 20px; box-shadow: var(--shadow); margin: 0 0 16px; }
 .card h2 { margin: 0 0 6px; font-size: 26px; } .card h3 { margin: 0 0 12px; font-size: 19px; }
 .hello { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }

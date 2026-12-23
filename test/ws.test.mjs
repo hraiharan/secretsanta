@@ -165,6 +165,25 @@ B.send({ t: 'dropOk', id: task.id });
 const star = await H.next(m => m.t === 'member' && m.m.slot === all.indexOf(C));
 ok(star.m.stars === 1, 'confirmed task gives a star');
 
+// ── a Santa can set 3 tasks per draw: an unfinished one can be swapped, a finished one always counts
+all.forEach(c => c.clear());
+const setTask = (text) => A.send({ t: 'drop', kind: 'task', to: giftee[A.name], text, santa: true, L: 0, x: 1, z: 1 });
+const mineSet = async (n, msg) => ok((await A.next(m => m.t === 'tasks')).tasks.set === n, msg), refused = async (msg) => ok(/all 3 are used/.test((await A.next(m => m.t === 'err')).text), msg);
+const ids = [];
+for (let i = 1; i <= 3; i++) { setTask('Dare ' + i); ids.push((await aGiftee.next(m => m.t === 'drop')).d.id); await mineSet(i, `task ${i} of 3 is set`); await sleep(700); }
+ok(!aGiftee.msgs.some(m => m.t === 'tasks') && !others.some(c => c.msgs.some(m => m.t === 'tasks')), 'only the Santa hears how many tasks they have set');
+setTask('Dare 4'); await refused('a 4th task is refused'); await sleep(700);
+A.send({ t: 'drop', kind: 'hint', to: giftee[A.name], text: 'One more hint', santa: true, L: 0, x: 1, z: 1 });
+ok((await aGiftee.next(m => m.t === 'drop')).d.kind === 'hint', 'hints still work when all tasks are used');
+A.send({ t: 'dropDel', id: ids[0] }); await mineSet(2, 'taking down an unfinished task gives its place back'); await sleep(700);
+setTask('Dare 1, but better'); await mineSet(3, 'and it can be set again');
+aGiftee.send({ t: 'dropDone', id: ids[1] }); await A.next(m => m.t === 'drop' && m.d.status === 'done');
+A.send({ t: 'dropOk', id: ids[1] }); await A.next(m => m.t === 'drop' && m.d.status === 'ok');
+A.send({ t: 'dropDel', id: ids[1] }); await mineSet(3, 'a finished task still counts after it is taken down');
+setTask('A sneaky extra star'); await refused('so there is no 4th star');
+const aw = await A.open(code);        // like a page reload
+ok(aw.tasks.set === 3 && aw.tasks.max === 3 && !aw.drops.some(d => d.id === ids[1]), 'the count survives a reload, and the removed task stays gone');
+
 // ── kicking is only for the lobby; redraw; reveal
 H.send({ t: 'kick', slot: 9 });
 ok(/Redraw first/.test((await H.next(m => m.t === 'err')).text), 'cannot remove people after the draw');
@@ -178,7 +197,7 @@ ok((await G[8].next(m => m.t === 'kicked')), 'the removed person is told');
 const players = all.slice(0, 9);
 players.forEach(c => c.clear());
 H.send({ t: 'draw' });
-for (const c of players) ok((await c.next(m => m.t === 'phase')).phase === 'drawn', `${c.name} redrawn`);
+for (const c of players) { const m = await c.next(m => m.t === 'phase'); ok(m.phase === 'drawn' && m.tasks.set === 0, `${c.name} redrawn, with 3 new tasks to give`); }
 G[1].send({ t: 'reveal' });
 ok(await G[1].none(m => m.t === 'phase' && m.phase === 'revealed'), 'a guest cannot reveal');
 H.send({ t: 'reveal' });

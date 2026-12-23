@@ -15,6 +15,34 @@ const userDir = (env, sub) => env.USERS.get(env.USERS.idFromName(sub));
 const isHost = (s) => s && (s.kind === 'google' || s.kind === 'dev');
 const publicUser = (s) => s && { name: s.name, pic: s.pic || '', kind: s.kind, room: s.room || null };
 
+// ───────── what WhatsApp and others show when somebody shares a link: a picture, the house name and a line about it ─────────
+const day = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00Z'); return iso && !Number.isNaN(+d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : ''; };
+function preview(page, url, { title, text, noindex }) {
+  const tags = { 'og:title': title, 'og:description': text, 'og:url': url.origin + url.pathname, 'og:image': url.origin + '/invite.jpg' };
+  const set = { element(e) { const v = tags[e.getAttribute('property')]; if (v) e.setAttribute('content', v); } };
+  const r = new HTMLRewriter().on('meta[property^="og:"]', set).on('title', { element(e) { e.setInnerContent(title); } });
+  if (noindex) r.on('head', { element(e) { e.append('<meta name="robots" content="noindex">', { html: true }); } });     // a house is private: search engines leave it alone
+  return r.transform(new Response(page.body, { status: page.status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } }));
+}
+async function inviteText(env, code) {
+  const c = await house(env, code).card().catch(() => null); if (!c) return { title: 'Secret Santa House', text: 'Build a little snowy house for your Secret Santa.', noindex: true };
+  const facts = [c.budget && `Gift budget ${c.budget}`, c.exchangeAt && `gifts on ${day(c.exchangeAt)}`].filter(Boolean).join(', ');
+  const line = c.phase === 'lobby' ? `${c.host} invites you to a Secret Santa.` : c.phase === 'drawn' ? 'The names are drawn. Come in and leave a hint!' : 'The big secret is out. Merry Christmas!';
+  return { title: `${c.title} 🎄`, text: `${line}${facts ? ` ${facts[0].toUpperCase()}${facts.slice(1)}.` : ''}${c.phase === 'lobby' ? ' Tap to come in and pick your character.' : ''}`, noindex: true };
+}
+
+// ───────── the "How it works" film. iPhones only play a video that can be sent in pieces, which the file server can't do, so it is cut up here ─────────
+const FILM = '/how-it-works.mp4'; let film = null;
+async function sendFilm(req, env) {
+  if (!film) { const r = await env.ASSETS.fetch(new Request(new URL(FILM, req.url))); if (!r.ok) return r; film = { data: await r.arrayBuffer(), tag: r.headers.get('etag') || '' }; }
+  const size = film.data.byteLength, headers = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400', ...(film.tag ? { etag: film.tag } : {}) };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || ''), none = req.method === 'HEAD';
+  if (!m || (!m[1] && !m[2])) return new Response(none ? null : film.data, { headers: { ...headers, 'content-length': String(size) } });
+  const from = m[1] ? +m[1] : Math.max(0, size - +m[2]), to = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+  if (from > to || from >= size) return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${size}` } });
+  return new Response(none ? null : new Uint8Array(film.data, from, to - from + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${size}`, 'content-length': String(to - from + 1) } });
+}
+
 async function body(req) { try { return await req.json(); } catch { return {}; } }
 
 export default {
@@ -26,13 +54,15 @@ export default {
       if (origin && origin !== url.origin) return fail('Bad origin', 403);
     }
     try {
+      if (path === FILM && (req.method === 'GET' || req.method === 'HEAD')) return await sendFilm(req, env);
+      if (path === '/') return preview(await env.ASSETS.fetch(req), url, { title: 'Secret Santa House', text: 'Build a little snowy house for your group. Friends join with one link, leave sneaky hints and watch the big reveal together.' });
       const session = await readSession(env, req);
 
       // ───────── pages ─────────
       const hm = /^\/h\/([a-z0-9]{6,12})\/?$/.exec(path);
       if (hm) {
-        const page = await env.ASSETS.fetch(new Request(new URL('/house', url), req));
-        return new Response(page.body, { status: page.status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
+        const [page, words] = await Promise.all([env.ASSETS.fetch(new Request(new URL('/house', url), { headers: { accept: 'text/html' } })), inviteText(env, hm[1])]);
+        return preview(page, url, words);
       }
 
       // ───────── sign in / out ─────────
@@ -55,10 +85,11 @@ export default {
         return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(await signSession(env, user), secure) });
       }
       if (path === '/auth/guest' && req.method === 'POST') {
-        const { code, name, pin } = await body(req);
+        const { code, name, pin, own } = await body(req);
         if (!validCode(code)) return fail('That invite link is not right.');
-        const r = await house(env, code).guest(name, pin);
+        const r = await house(env, code).guest(name, pin, own);
         if (r.error) return fail(r.error, 403);
+        if (r.choose) return json({ choose: true, name: r.name });          // the PIN came from the host: now pick your own
         const user = { sub: r.sub, name: r.name, pic: '', kind: 'guest', room: code };
         return json({ user: publicUser(user) }, 200, { 'set-cookie': sessionCookie(await signSession(env, user), secure) });
       }
