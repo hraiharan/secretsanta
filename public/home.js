@@ -16,6 +16,9 @@ $('#filmPlay').onclick = () => {
   v.setAttribute('aria-label', 'How it works: a film of two minutes'); $('#film').replaceChildren(v); v.focus(); v.play().catch(() => {});
 };
 
+// the Android app: no use on an iPhone, and not needed when you are in it already
+$('#app').hidden = /iPhone|iPad|iPod|SecretSantaHouseApp/.test(navigator.userAgent);
+
 async function main() {
   const me = await api('/api/me').catch(() => ({ user: null }));
   const host = me.user && (me.user.kind === 'google' || me.user.kind === 'dev');

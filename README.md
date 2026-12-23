@@ -93,4 +93,5 @@ the keyboard. If the phone struggles, it lowers the resolution and shadows by it
 
 ## Android app
 `android/` builds a standalone Android app that connects to the live Worker. It's a native WebView, with Google
-sign-in, share and copy done natively. See `android/README.md`.
+sign-in, share and copy done natively. See `android/README.md`. People download it from the website: the home page and the
+sign-in screen of a house link to `public/SecretSantaHouse.apk`.

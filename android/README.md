@@ -29,7 +29,12 @@ Without it, picking an account fails with a "not ready" message. Guests (name + 
     JAVA_HOME=/snap/android-studio/current/jbr ./gradlew assembleRelease
     # → app/build/outputs/apk/release/app-release.apk
 
-To publish a new version: raise `versionCode` in `app/build.gradle.kts`, then rebuild. That's only needed when the app
+To publish a new version: raise `versionCode` in `app/build.gradle.kts`, then rebuild and
+copy the new file over the one people download from the website:
+
+    cp app/build/outputs/apk/release/app-release.apk ../public/SecretSantaHouse.apk
+
+Then deploy the site. That's only needed when the app
 itself changes. Website changes reach the app with a normal deploy.
 
 ## Signing key (back it up)

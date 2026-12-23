@@ -24,6 +24,10 @@ main { position: relative; max-width: 760px; margin: 0 auto; padding: 56px 20px 
 .film-t { position: absolute; left: 16px; bottom: 16px; padding: 9px 16px; border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 6px 18px rgba(30, 20, 40, .2); font-size: 17px; }
 .film-t b { font-weight: 600; } .film-t small { color: var(--muted); font-size: 14px; margin-left: 4px; }
 @media (max-width: 680px) { .film { border-radius: 18px; } .play { width: 64px; height: 64px; margin: -32px 0 0 -32px; } .play::after { left: 25px; top: 18px; border-left-width: 21px; border-top-width: 14px; border-bottom-width: 14px; } .film-t { left: 10px; bottom: 10px; padding: 6px 12px; font-size: 15px; } }
+/* the Android app: shown by home.js, except on an iPhone and inside the app itself */
+.app { display: flex; align-items: center; gap: 16px; margin: 0 0 30px; padding: 14px 18px 14px 14px; border-radius: 24px; background: var(--paper); box-shadow: var(--shadow); } .app[hidden] { display: none; }
+.app-i { flex: none; width: 60px; height: 60px; border-radius: 16px; } .app-t { flex: 1; display: grid; gap: 3px; }
+.app-t b { font-weight: 600; font-size: 18px; } .app-t span { font-size: 14px; line-height: 1.45; color: var(--muted); }
 .card { background: var(--paper); border-radius: 24px; padding: 22px 22px 20px; box-shadow: var(--shadow); margin: 0 0 16px; }
 .card h2 { margin: 0 0 6px; font-size: 26px; } .card h3 { margin: 0 0 12px; font-size: 19px; }
 .hello { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
@@ -32,7 +36,7 @@ button, .btn { font: inherit; font-weight: 500; font-size: 16px; color: #fff; ba
   text-decoration: none; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 6px 16px rgba(35,36,58,.18); transition: transform .15s, background .2s; }
 button:hover, .btn:hover { transform: translateY(-1px); }
 button.primary, .btn.primary { background: var(--red); } button.primary:hover, .btn.primary:hover { background: var(--red2); }
-button.green { background: var(--green); }
+button.green, .btn.green { background: var(--green); }
 button.ghost { background: #fff; color: var(--ink); border: 1.5px solid var(--line); box-shadow: none; }
 .small-btn { padding: 7px 14px; font-size: 14px; }
 button:focus-visible, .btn:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
@@ -57,5 +61,6 @@ footer { text-align: center; margin-top: 30px; }
   radial-gradient(2px 2px at 60px 200px, #fff 50%, transparent 51%), radial-gradient(2.5px 2.5px at 280px 240px, #fff 50%, transparent 51%);
   background-size: 360px 280px; animation: fall 18s linear infinite; opacity: .9; }
 @keyframes fall { to { background-position: 40px 280px; } }
+@media (max-width: 680px) { .app { flex-wrap: wrap; } .app-t { flex: 1 1 200px; } .app .btn { width: 100%; justify-content: center; } }
 @media (max-width: 680px) { .steps { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: 1fr; } main { padding-top: 36px; } }
 @media (prefers-reduced-motion: reduce) { .snow { animation: none; } }

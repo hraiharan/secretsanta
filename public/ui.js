@@ -112,6 +112,8 @@ export function createUI(app) {
         el('span', { class: 'small', text: 'Local test sign-in (instead of Google): ' }), dn, el('button', { type: 'submit', text: 'Go' })));
     }
     gateCard.append(note);
+    // friends only ever see this page, so the Android app is offered here too (not when they are in it already)
+    if (/Android/.test(navigator.userAgent) && !/SecretSantaHouseApp/.test(navigator.userAgent)) gateCard.append(el('p', { class: 'small get-app' }, el('a', { href: '/SecretSantaHouse.apk', download: '', text: 'Get the Android app' }), ' (4 MB). Install it, then tap your invite link again.'));
     setTimeout(() => name.focus(), 100);
   }
   function hideGate() { gateEl.classList.add('hidden'); }
