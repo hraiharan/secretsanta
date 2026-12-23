@@ -12,14 +12,17 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
-<link rel="stylesheet" href="/house.css?v=8">
+<link rel="stylesheet" href="/house.css?v=24">
+<link rel="stylesheet" href="/play/play.css?v=24">
+<link rel="stylesheet" href="/lounge.css?v=24">
+<link rel="stylesheet" href="/stargaze.css?v=24">
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
 }}</script>
 </head>
 <body>
-<div id="bgDay"></div><div id="bgNight"></div><div id="bgEve"></div>
+<div id="bgDay"></div><div id="bgNight"></div><div id="bgEve"></div><div id="bgTower"></div><div id="sky" aria-hidden="true"><div id="stars"></div><div id="sunDisc"></div><div id="moon"></div></div>
 <canvas id="scene" aria-label="A snowy two-storey house where everyone's characters walk around"></canvas>
 <div id="bubbles"></div>
 
@@ -27,11 +30,12 @@
   <div class="brand"><span class="kicker">secret santa house <i id="net" title="connection"></i></span><b id="hudName"></b><span id="floorTag"></span></div>
   <div class="status">
     <span id="phaseChip" class="chip"></span>
+    <button id="coinChip" class="chip coins" hidden title="Your coins and the little shop"><i class="coin" aria-hidden="true"></i><b>0</b></button>
     <button id="gifteeChip" class="chip giftee" hidden title="Who am I buying for? (only you see it)"></button>
   </div>
   <div class="right">
     <button id="stockBtn" class="icon" title="Stockings & wishlists" aria-label="Stockings and wishlists">🧦</button>
-    <button id="dropBtn" class="icon" title="Leave a hint, task or note anywhere" aria-label="Leave a hint, task or note">📌</button>
+    <button id="dropBtn" class="icon" title="Leave a hint or a task for your giftee" aria-label="Leave a hint or a task for your giftee">📌</button>
     <button id="chatBtn" class="icon" title="Chat (C)" aria-label="Chat">💬<i class="badge" id="badgeHud" hidden></i></button>
     <button id="houseBtn" class="icon" title="People, invite link, host controls" aria-label="House">🏠</button>
     <button id="mute" class="icon" aria-label="Sound on" title="Sound">♪</button>
@@ -44,6 +48,7 @@
 <div id="caption" class="hidden" aria-live="polite"></div>
 <button id="skipShow" class="hidden">Skip ⏭</button>
 <div id="stick" class="hidden" aria-hidden="true"><div id="knob"></div></div>
+<button id="liftBtn" class="hidden" title="Take the lift to another floor" aria-label="The lift: go to another floor"><span aria-hidden="true"><svg viewBox="0 0 10 22"><path d="M5 1 1 8h8zM5 21l4-7H1z"/></svg><i id="liftAt">G</i></span><small>Lift</small></button>
 
 <aside id="card" class="hidden" role="dialog" aria-live="polite">
   <span class="kicker" id="cardKicker"></span>
@@ -76,13 +81,18 @@
   </div>
 </aside>
 
+<div id="stage" class="hidden" aria-label="Action game"></div>
+<aside id="game" class="hidden" aria-label="Game table"></aside>
+<button id="gameChip" hidden></button>
+<div id="invite" class="hidden" role="alert"></div>
+
 <aside id="creator" class="hidden" aria-label="Character maker"></aside>
 <div id="modal" class="hidden"><div id="sheet" role="dialog" aria-modal="true"></div></div>
 
 <section id="gate"><div id="gateCard" class="gate-card"><span class="kicker">a Secret Santa house</span><h1>Opening the door…</h1><p class="sub">Building the house…</p></div></section>
 
 <noscript><p class="noscript">This house needs JavaScript turned on.</p></noscript>
-<script src="/content.js?v=3"></script>
-<script type="module" src="/house.js?v=7"></script>
+<script src="/content.js?v=24"></script>
+<script type="module" src="/house.js?v=24"></script>
 </body>
 </html>

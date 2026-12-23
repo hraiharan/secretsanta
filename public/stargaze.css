@@ -1,0 +1,25 @@
+/* The night sky on the star deck (stargaze.js): almost nothing on the screen, so that the sky has the room */
+#gaze { position: fixed; inset: 0; z-index: 2; touch-action: none; cursor: grab; }
+#gaze:active { cursor: grabbing; }
+#gaze.hidden { display: none; }
+#gaze::before { content: ""; position: absolute; inset: 0; background: #070a20; pointer-events: none; opacity: 0; }
+#gaze.in::before { animation: sgDusk 1.3s ease-out; }
+@keyframes sgDusk { from { opacity: 1; } to { opacity: 0; } }
+body.in-stars :is(#hud, #hint, #prompt, #stick, #liftBtn, #gameChip) { visibility: hidden; pointer-events: none; }
+body.in-stars .bubble { font-size: 15px; }
+.sg-top { position: absolute; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); display: flex; justify-content: space-between; pointer-events: none; }
+.sg-btn, .sg-go { pointer-events: auto; min-height: 46px; padding: 0 20px; border-radius: 23px; font: 600 15.5px Fredoka, sans-serif; background: rgba(12, 17, 50, .55); color: #eef1ff; box-shadow: inset 0 0 0 1.5px rgba(190, 203, 255, .28); }
+.sg-btn:hover { background: rgba(30, 39, 92, .8); }
+.sg-chat { width: 46px; padding: 0; font-size: 19px; }
+.sg-find { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(430px, calc(100vw - 28px)); padding: 13px 16px 14px; border-radius: 20px; color: #e4e9ff; background: rgba(12, 17, 50, .74); box-shadow: inset 0 0 0 1.5px rgba(190, 203, 255, .2); }
+.sg-find b { display: block; font: 700 27px/1.05 Caveat, cursive; color: #ffe3a1; }
+.sg-find p { margin: 4px 0 0; font: 400 15px/1.4 Fredoka, sans-serif; }
+.sg-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.sg-go { background: #ffe3a1; color: #1a2047; box-shadow: none; min-height: 44px; }
+.sg-go:hover { background: #fff0c8; }
+.sg-dots { display: flex; gap: 7px; }
+.sg-dots i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(255, 227, 161, .6); }
+.sg-dots i.on { background: #ffe3a1; }
+@media (max-height: 500px) and (orientation: landscape) { .sg-find { left: max(14px, env(safe-area-inset-left)); transform: none; width: min(330px, 44vw); padding: 10px 14px 11px; } .sg-find b { font-size: 24px; } .sg-find p { font-size: 14px; } }
+@media (min-width: 900px) { .sg-find { left: 22px; bottom: 22px; transform: none; width: 380px; } }
+@media (prefers-reduced-motion: reduce) { #gaze.in::before { animation: none; } }

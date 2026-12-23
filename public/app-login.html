@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Secret Santa House</title>
+<meta name="theme-color" content="#dfeaf3">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
+<!-- Opened by the Android app in a browser tab when the phone's own Google sign-in isn't available.
+     Signs in with Google here (where Google allows it) and hands the ID token back to the app, and only that app. -->
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, sans-serif; color: #23243a;
+    background: radial-gradient(120% 70% at 50% 0%, #f7fbff 0%, #dfeaf3 60%, #c8d8e6 100%) fixed; }
+  main { text-align: center; padding: 32px 24px; max-width: 360px; }
+  .gift { font-size: 56px; }
+  h1 { font-size: 24px; margin: 8px 0 6px; font-weight: 600; }
+  p { color: #6d6874; line-height: 1.5; margin: 0 0 22px; }
+  #gsi { display: flex; justify-content: center; min-height: 44px; }
+  #back { display: none; margin-top: 18px; background: #d94141; color: #fff; border: 0; border-radius: 999px; padding: 13px 26px;
+    font: 600 16px system-ui, sans-serif; cursor: pointer; }
+  #note { margin-top: 14px; font-size: 14px; color: #b3261e; min-height: 1em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="gift" aria-hidden="true">🎁</div>
+  <h1>Sign in to Secret Santa House</h1>
+  <p id="lead">Choose your Google account. You'll go straight back to the app.</p>
+  <div id="gsi"></div>
+  <button id="back" type="button">Back to the app</button>
+  <div id="note" role="status"></div>
+</main>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const state = q.get('state') || '';
+  const pkg = 'com.secretsantahouse.app';
+  const note = document.getElementById('note');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(state)) { note.textContent = 'Open this page from the Secret Santa House app.'; return; }
+
+  // intent: URL with package= so Android delivers the token to this one app only.
+  const back = (credential) =>
+    `intent://signin?state=${state}#Intent;scheme=secretsantahouse;package=${pkg};S.credential=${encodeURIComponent(credential)};end`;
+
+  fetch('/api/me', { cache: 'no-store' }).then(r => r.json()).then((me) => {
+    if (!me.googleClientId) { note.textContent = "Google sign-in isn't switched on for this site."; return; }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onerror = () => { note.textContent = 'Google sign-in could not load. Check your connection.'; };
+    s.onload = () => {
+      google.accounts.id.initialize({ client_id: me.googleClientId, auto_select: false, callback: (resp) => {
+        const url = back(resp.credential);
+        document.getElementById('gsi').style.display = 'none';
+        document.getElementById('lead').textContent = 'Signed in. Taking you back to the app…';
+        const btn = document.getElementById('back');
+        btn.style.display = 'inline-block';
+        btn.onclick = () => { location.href = url; };
+        location.href = url;           // works when the browser allows it; otherwise the button does
+      } });
+      google.accounts.id.renderButton(document.getElementById('gsi'),
+        { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280 });
+    };
+    document.head.append(s);
+  }).catch(() => { note.textContent = "Can't reach the server. Check your connection."; });
+})();
+</script>
+</body>
+</html>

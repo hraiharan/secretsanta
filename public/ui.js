@@ -3,7 +3,7 @@
 // All text from other people is put on the page with textContent, never as HTML.
 
 const $ = (s) => document.querySelector(s);
-function el(tag, props = {}, ...kids) {
+export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v === undefined || v === null || v === false) continue;
@@ -19,6 +19,7 @@ function el(tag, props = {}, ...kids) {
 }
 const timeOf = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const COSTUMES = [['reindeer', 'Reindeer'], ['elf', 'Elf'], ['tiger', 'Tiger'], ['bear', 'Bear'], ['bunny', 'Bunny'], ['cat', 'Cat'], ['bob', 'Sweater'], ['tropical', 'Party shirt'], ['office', 'Office']];
+const STYLES = [['story', 'Storybook'], ['anime', 'Anime'], ['clay', 'Clay film'], ['paper', 'Folded paper'], ['doll', 'Knitted doll']];
 const SKINS = ['#f6d2b8', '#f3c6a2', '#e9b48f', '#d9a27c', '#c98d6a', '#8d5a3b', '#5e3a26'];
 async function post(path, data) {
   const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
@@ -103,36 +104,42 @@ export function createUI(app) {
 
   // ───────── character maker ─────────
   const creatorEl = $('#creator');
-  let cState = null, cCanCancel = false;
+  let cState = null, cCanCancel = false, picsT = 0;
+  const stylePics = STYLES.map(([id]) => [id, el('i', { class: 'face' })]);
+  // the five style pictures show what you are making; they follow a moment after your last change
+  function drawStyles(wait) { clearTimeout(picsT); picsT = setTimeout(() => { const { preset, label, ...look } = cState; for (const [style, e] of stylePics) app.styleFace({ ...look, style }, e); }, wait); }
   function creator(cfg, canCancel) {
-    cState = { ...cfg }; cCanCancel = canCancel;
-    creatorEl.classList.remove('hidden'); renderCreator(); app.preview(cState);
+    cState = { ...cfg, style: cfg.style || 'story' }; cCanCancel = canCancel;
+    for (const [, e] of stylePics) e.style.backgroundImage = '';
+    creatorEl.classList.remove('hidden'); renderCreator(); app.preview(cState); drawStyles(60);
   }
   function closeCreator(save) {
-    creatorEl.classList.add('hidden');
+    creatorEl.classList.add('hidden'); clearTimeout(picsT);
     if (save) { const c = { ...cState }; delete c.label; app.creatorDone(c); } else app.creatorDone(null);
   }
   function renderCreator() {
     const takenBy = new Map();
     for (const m of S.members.values()) if (m.slot !== S.me.slot && m.cfg?.preset) takenBy.set(m.cfg.preset, m.name);
-    const set = (patch, keepPreset = false) => { Object.assign(cState, patch); if (!keepPreset) { delete cState.preset; delete cState.label; } app.preview(cState); renderCreator(); };
+    const set = (patch, keepPreset = false) => { Object.assign(cState, patch); if (!keepPreset) { delete cState.preset; delete cState.label; } app.preview(cState); renderCreator(); if (!patch.style) drawStyles(350); };
+    const styles = el('div', { class: 'styles', role: 'group', 'aria-label': 'Style' }, STYLES.map(([id, label], i) => el('button', { type: 'button', class: cState.style === id ? 'on' : '', 'aria-pressed': String(cState.style === id), onclick: () => set({ style: id }, true) }, stylePics[i][1], el('b', { text: label }))));
     const presets = el('div', { class: 'presets' }, app.C.presets.map(p => {
       const who = takenBy.get(p.preset), on = cState.preset === p.preset;
       return el('button', { type: 'button', class: 'preset' + (on ? ' on' : ''), disabled: !!who, title: who ? `${who} picked this one` : p.label,
-        onclick: () => { cState = { ...p }; app.preview(cState); renderCreator(); } },
+        onclick: () => { cState = { ...p, style: cState.style }; app.preview(cState); renderCreator(); drawStyles(200); } },
         el('span', { class: 'sw' }, el('i', { style: `background:${p.shirt}` }), el('i', { style: `background:${p.hair}` }), el('i', { style: `background:${p.skin}` })),
         el('b', { text: p.label }), who ? el('small', { text: `taken by ${who}` }) : null);
     }));
     const chips = (list, key) => el('div', { class: 'chips' }, list.map(([v, label]) => el('button', { type: 'button', class: cState[key] === v ? 'on' : '', text: label, onclick: () => set({ [key]: v }) })));
-    const color = (key, label) => el('label', { class: 'color' }, el('input', { type: 'color', value: cState[key] || '#ffffff', oninput: (e) => { cState[key] = e.target.value; delete cState.preset; delete cState.label; app.preview(cState); }, onchange: () => renderCreator() }), el('span', { text: label }));
+    const color = (key, label) => el('label', { class: 'color' }, el('input', { type: 'color', value: cState[key] || '#ffffff', oninput: (e) => { cState[key] = e.target.value; delete cState.preset; delete cState.label; app.preview(cState); }, onchange: () => { renderCreator(); drawStyles(200); } }), el('span', { text: label }));
     const skins = el('div', { class: 'skins' }, SKINS.map(s => el('button', { type: 'button', class: cState.skin === s ? 'on' : '', style: `background:${s}`, title: 'Skin tone', 'aria-label': 'Skin tone', onclick: () => set({ skin: s }) })));
     creatorEl.replaceChildren(
       el('div', { class: 'cr-head' }, el('span', { class: 'kicker', text: 'your character' }), el('h2', { text: 'Who are you this Christmas?' })),
-      el('p', { class: 'small', text: 'Pick one, or change anything to make your own. Everyone sees your character walking around the house.' }),
-      presets,
+      el('p', { class: 'small', text: 'Everyone sees your character walking around the house.' }),
+      el('h3', { text: 'Pick a style' }), styles,
+      el('h3', { text: 'Pick a character' }), presets,
       el('h3', { text: 'Make it your own' }),
       el('div', { class: 'field' }, el('span', { text: 'Outfit' }), chips(COSTUMES, 'costume')),
-      ['tiger', 'bear', 'bunny', 'cat', 'reindeer'].includes(cState.costume) ? el('div', { class: 'field' }, el('span', { text: 'Hair' }), chips([['short', 'Short'], ['long', 'Long']], 'hairStyle')) : null,
+      ['tiger', 'bear', 'bunny', 'cat', 'reindeer', 'bob', 'elf'].includes(cState.costume) ? el('div', { class: 'field' }, el('span', { text: 'Hair' }), chips([['short', 'Short'], ['long', 'Long']], 'hairStyle')) : null,
       el('div', { class: 'field' }, el('span', { text: 'Skin' }), skins),
       el('div', { class: 'colors' }, color('shirt', 'Top'), color('pants', 'Trousers'), color('shoes', 'Shoes'), color('hair', 'Hair'), color('eyes', 'Eyes'), color('skin', 'Skin')),
       el('div', { class: 'row end' },
@@ -213,6 +220,7 @@ export function createUI(app) {
   function openModal(kind, build, id = null, onClose = null) {
     const prev = modalOnClose; modalOnClose = null; prev && prev();
     modalKind = kind; modalId = id; modalRefresh = build; modalOnClose = onClose;
+    sheet.className = { pins: 'board', dropView: 'bignote' }[kind] || '';      // the board in the garden, and one note from it
     sheet.replaceChildren(...parts(build()));
     modal.classList.remove('hidden');
   }
@@ -226,9 +234,9 @@ export function createUI(app) {
   }
 
   // ───────── pop-ups: "are you sure?" and your Secret Santa gift tag ─────────
-  function ask({ kicker = 'are you sure?', title, text, yes, no = 'Cancel', onYes }) {
+  function ask({ kicker = 'are you sure?', title, text, yes, no = 'Cancel', onYes, onNo = closeModal }) {
     openModal('ask', () => [el('span', { class: 'kicker', text: kicker }), el('h2', { text: title }), text ? el('p', { class: 'ask-text', text }) : null,
-      el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: no, onclick: closeModal }),
+      el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: no, onclick: () => onNo() }),
         el('button', { type: 'button', class: 'primary', text: yes, onclick: () => { closeModal(); onYes(); } }))]);
   }
   function giftTag({ giftee, redrawn = false, onClose = null }) {
@@ -243,6 +251,7 @@ export function createUI(app) {
         r.exchangeAt ? el('span', {}, '📅 gifts on ', el('b', { text: app.dateText(r.exchangeAt) })) : null),
       el('p', { class: 'tag-wish', text: short ? `Their wishlist: “${short}”` : `${giftee.name} hasn't written a wishlist yet. Check their stocking 🧦 later.` }),
       el('p', { class: 'small', text: 'Shh! Only you can see this. Leave them sneaky hints signed “your Secret Santa”.' }),
+      giftRow(),
       el('div', { class: 'row center' },
         el('button', { type: 'button', class: 'ghost', text: 'Read their wishlist 🧦', onclick: () => { closeModal(); openStockings(giftee.slot); } }),
         el('button', { type: 'button', class: 'primary', text: 'My lips are sealed 🤫', onclick: closeModal })))], null, onClose);
@@ -251,17 +260,46 @@ export function createUI(app) {
   const closeX = () => el('button', { class: 'x', type: 'button', 'aria-label': 'Close', text: '✕', onclick: closeModal });
 
   // ───────── house panel ─────────
-  function openHouse() { openModal('house', buildHouse); }
+  let shownPeople = 0;                                      // how many people the open panel was built for
+  let picking = false; const picked = new Set();              // the host is choosing people to delete (slots)
+  function openHouse() { picking = false; picked.clear(); openModal('house', buildHouse); }
+  // the list of people: who is online, and one delete button for the host
+  function buildPeople() {
+    const me = S.me, all = [...S.members.values()].sort((a, b) => a.slot - b.slot), here = (m) => m.online || m.slot === me.slot;
+    const canDelete = me.admin && S.room.phase === 'lobby' && all.length > 1;
+    if (!canDelete) picking = false;
+    for (const slot of [...picked]) if (!picking || !S.members.has(slot)) picked.delete(slot);
+    const setPicking = (on) => { picking = on; picked.clear(); refreshPeople(); $('#pickBtn')?.focus({ preventScroll: true }); };
+    const row = (m) => {
+      const can = picking && m.slot !== me.slot, on = here(m);
+      const box = can ? el('input', { type: 'checkbox', checked: picked.has(m.slot), onchange: (e) => { if (e.target.checked) picked.add(m.slot); else picked.delete(m.slot); count(); } }) : null;
+      return el('li', { class: on ? 'on' : '' }, el(can ? 'label' : 'div', { class: 'person' }, box, dot(m),
+        el('span', { class: 'who' }, el('span', { class: 'nm', text: m.name + (m.slot === me.slot ? ' (you)' : '') }),
+          el('span', { class: 'presence', text: on ? 'Online' : 'Offline' })),
+        m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
+        m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
+        m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null));
+    };
+    const del = el('button', { type: 'button', class: 'primary', onclick: () => {
+      const gone = all.filter(m => picked.has(m.slot)), names = gone.map(m => m.name).join(', ');
+      if (!gone.length) return;
+      ask({ title: gone.length === 1 ? `Delete ${names}?` : `Delete ${gone.length} people?`,
+        text: `${gone.length === 1 ? 'They lose their' : `${names} lose their`} place, character, wishlist and notes in this house. They can join again with the invite link.`,
+        yes: 'Yes, delete', onYes: () => { for (const m of gone) if (S.members.get(m.slot)?.name === m.name) app.send({ t: 'kick', slot: m.slot }); openHouse(); }, onNo: openModalAgain });
+    } });
+    const count = () => { del.disabled = !picked.size; del.textContent = picked.size ? `Delete ${picked.size} ${picked.size === 1 ? 'person' : 'people'}` : 'Tick people to delete'; };
+    count();
+    return el('div', { id: 'peopleBox' },
+      el('div', { class: 'people-head' }, el('h3', { text: `People (${all.length}/10)` }), el('span', { class: 'online-n', text: `${all.filter(here).length} online` }),
+        canDelete ? el('button', { id: 'pickBtn', type: 'button', class: 'ghost tiny', text: picking ? 'Cancel' : '🗑 Delete', 'aria-label': picking ? 'Cancel deleting' : 'Delete people', onclick: () => setPicking(!picking) }) : null),
+      el('ul', { class: 'people' }, all.map(row)), picking ? el('div', { class: 'people-del' }, del) : null);
+  }
+  function openModalAgain() { openModal('house', buildHouse); }   // back to the list with the same people ticked
+  function refreshPeople() { $('#peopleBox')?.replaceWith(buildPeople()); }
   function buildHouse() {
+    shownPeople = S.members.size;
     const r = S.room, me = S.me, lobby = r.phase === 'lobby';
     const link = app.inviteLink();
-    const people = [...S.members.values()].sort((a, b) => a.slot - b.slot).map(m => el('li', { class: m.online ? 'on' : '' },
-      dot(m), el('span', { class: 'nm', text: m.name + (m.slot === me.slot ? ' (you)' : '') }),
-      m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
-      m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
-      m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
-      el('span', { class: 'status', text: m.online ? 'here' : 'away' }),
-      me.admin && lobby && m.slot !== me.slot ? confirmBtn('Remove', 'Sure?', () => app.send({ t: 'kick', slot: m.slot }), 'tiny ghost') : null));
     const share = async () => {
       const text = `Join our Secret Santa house "${r.title}" 🎄 ${link}`;
       if (navigator.share) { try { await navigator.share({ title: r.title, text, url: link }); return; } catch {} }
@@ -274,7 +312,7 @@ export function createUI(app) {
       r.revealAt ? el('span', {}, '🎉 reveal ', el('b', { text: app.dateText(r.revealAt) })) : null);
     const out = [closeX(), el('span', { class: 'kicker', text: `hosted by ${r.host}` }), el('h2', { text: r.title }), facts,
       el('div', { class: 'invite' }, el('input', { readonly: true, value: link, onfocus: (e) => e.target.select() }), el('button', { type: 'button', text: 'Copy', onclick: copy }), el('button', { type: 'button', class: 'green', text: 'Share', onclick: share })),
-      el('h3', { text: `People (${S.members.size}/10)` }), el('ul', { class: 'people' }, people)];
+      buildPeople()];
     if (!me.admin) {
       // guests only see what the host can do, so nobody hunts for a Draw button they don't have
       const msg = lobby ? `Only ${r.host} (the host) can draw names. When everyone is in, ask them to press Draw on their phone or laptop.`
@@ -305,10 +343,22 @@ export function createUI(app) {
     }
     out.push(el('div', { class: 'row me' },
       el('button', { type: 'button', class: 'ghost', text: 'Change my character', onclick: () => { closeModal(); app.openCreator(); } }),
+      r.phase === 'revealed' ? el('button', { type: 'button', class: 'green', text: '📸 Group photo by the tree', onclick: () => { closeModal(); app.groupPhoto(); } }) : null,
       r.phase === 'revealed' ? el('button', { type: 'button', class: 'ghost', text: 'Watch the reveal again', onclick: () => { closeModal(); app.replayReveal(); } }) : null,
       el('button', { type: 'button', class: 'ghost', text: 'Sign out', onclick: async () => { await post('/auth/logout'); location.href = '/'; } })));
     return out;
   }
+
+  // ───────── "I bought my gift" (a present appears under the tree) ─────────
+  function giftRow() {
+    if (!S.giftee || !S.room || S.room.phase === 'lobby') return null;
+    const done = !!S.bought, n = S.room.gifts || 0;
+    return el('div', { class: 'giftrow' + (done ? ' done' : '') },
+      el('div', { class: 'gr-text' }, el('b', { text: done ? 'Your present is under the tree 🎁' : `Got ${S.giftee.name}'s gift yet?` }),
+        el('span', { class: 'small', text: `${n} of ${S.members.size} presents under the tree. Nobody sees whose is whose.` })),
+      el('button', { type: 'button', class: done ? 'ghost tiny' : 'green', text: done ? 'Undo' : 'I bought it! 🎁', onclick: () => app.send({ t: 'bought', on: !done }) }));
+  }
+  function giftChanged() { if (modalKind === 'stockings' || modalKind === 'tag') refreshModal(modalKind); }
 
   // ───────── stockings & wishlists ─────────
   function openStockings(focusSlot = null) { openModal('stockings', () => buildStockings(focusSlot)); }
@@ -319,7 +369,7 @@ export function createUI(app) {
     const items = [...S.members.values()].filter(m => m.slot !== S.me.slot).sort((a, b) => (b.slot === g) - (a.slot === g) || a.slot - b.slot).map(m => el('li', { class: (m.slot === g ? 'giftee' : '') + (m.slot === focusSlot ? ' focus' : '') },
       el('div', { class: 'who' }, dot(m), el('b', { text: m.name }), m.slot === g ? el('span', { class: 'tag', text: '🎁 your giftee' }) : null),
       el('p', { class: m.wish ? '' : 'empty', text: m.wish || 'Nothing in this stocking yet.' })));
-    const out = [closeX(), el('span', { class: 'kicker', text: 'stockings on the mantel' }), el('h2', { text: 'Wishlists' }),
+    const out = [closeX(), el('span', { class: 'kicker', text: 'stockings on the mantel' }), el('h2', { text: 'Wishlists' }), giftRow(),
       el('div', { class: 'mywish' }, el('h3', { text: 'Your stocking' }), ta,
         el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: 'Save my wishlist', onclick: () => { app.send({ t: 'wish', text: ta.value }); saved.textContent = 'Saved ✓'; } }), saved)),
       el('ul', { class: 'wishes' }, items)];
@@ -328,47 +378,72 @@ export function createUI(app) {
   }
   function wishChanged(slot) { if (modalKind === 'stockings' && slot !== S.me.slot) refreshModal('stockings'); }
 
-  // ───────── hints, tasks, notes ─────────
+  // ───────── hints and tasks (older houses may still have notes): only ever for your own giftee, always signed “your Secret Santa” (the group chat is for the rest) ─────────
+  const myGiftee = () => (S.room.phase !== 'lobby' && S.giftee) || null;
   function dropForm(spot, preset = {}) {
-    const st = { kind: preset.kind || 'hint', to: preset.to ?? (S.giftee && S.room.phase !== 'lobby' ? S.giftee.slot : 'all'), text: preset.text || '', santa: preset.santa ?? !!(S.giftee && S.room.phase !== 'lobby'), private: preset.private ?? false };
+    const st = { kind: preset.kind || 'hint', text: preset.text || '' };
     const build = () => {
-      const isGiftee = S.giftee && S.room.phase !== 'lobby' && st.to === S.giftee.slot;
-      if (!isGiftee) st.santa = false;
-      if (st.to === 'all') st.private = false;
-      const kinds = el('div', { class: 'seg' }, [['hint', 'Hint ?'], ['task', 'Task !'], ['note', 'Note']].map(([k, l]) => el('button', { type: 'button', class: st.kind === k ? 'on' : '', text: l, onclick: () => { st.kind = k; refreshModal('dropForm'); } })));
-      const to = el('select', { onchange: (e) => { st.to = e.target.value === 'all' ? 'all' : +e.target.value; refreshModal('dropForm'); } },
-        el('option', { value: 'all', text: 'Everyone', selected: st.to === 'all' }),
-        [...S.members.values()].filter(m => m.slot !== S.me.slot).map(m => el('option', { value: m.slot, selected: st.to === m.slot, text: m.name + (S.giftee && S.room.phase !== 'lobby' && S.giftee.slot === m.slot ? ' 🎁 (your giftee)' : '') })));
-      const text = el('textarea', { rows: 3, maxlength: 280, value: st.text, placeholder: st.kind === 'hint' ? 'A clue about your gift… (“It\'s something you can wear”)' : st.kind === 'task' ? 'A fun task… (“Send a selfie in a Santa hat to the chat”)' : 'A little note…', oninput: (e) => { st.text = e.target.value; } });
-      const help = { hint: 'Hints are clues. Sign them as Santa to stay secret.', task: 'Tasks are little dares. When they do it, you confirm and they get a ⭐.', note: 'Notes are just messages pinned in the house.' }[st.kind];
-      return [closeX(), el('span', { class: 'kicker', text: `leave a ${st.kind} in the house` }), el('h2', { text: st.kind === 'hint' ? 'Drop a hint' : st.kind === 'task' ? 'Set a task' : 'Pin a note' }),
+      const giftee = myGiftee();
+      if (!giftee) return [closeX(), el('p', { text: 'Names are not drawn yet, so you have no giftee to leave this for.' })];
+      const kinds = el('div', { class: 'seg' }, [['hint', 'Hint ?'], ['task', 'Task !']].map(([k, l]) => el('button', { type: 'button', class: st.kind === k ? 'on' : '', text: l, onclick: () => { st.kind = k; refreshModal('dropForm'); } })));
+      const text = el('textarea', { rows: 3, maxlength: 280, value: st.text, placeholder: st.kind === 'hint' ? 'A clue about your gift… (“It\'s something you can wear”)' : 'A fun task… (“Send a selfie in a Santa hat to the chat”)', oninput: (e) => { st.text = e.target.value; } });
+      const help = { hint: 'Hints are clues about your gift.', task: 'Tasks are little dares. When they do it, you confirm and they get a ⭐.' }[st.kind];
+      return [closeX(), el('span', { class: 'kicker', text: `leave a ${st.kind} in the house` }), el('h2', { text: st.kind === 'hint' ? 'Drop a hint' : 'Set a task' }),
         kinds, el('p', { class: 'small', text: help }),
-        el('label', { class: 'field' }, el('span', { text: 'For' }), to),
+        el('div', { class: 'field' }, el('span', { text: 'For' }), el('b', { class: 'forwho', text: `${giftee.name} 🎁 (your giftee)` }), el('span', { text: 'Something for everyone? Use the group chat 💬' })),
         el('label', { class: 'field' }, el('span', { text: 'Says' }), text),
-        el('div', { class: 'field' }, el('span', { text: 'Signed' }), el('div', { class: 'seg' },
-          el('button', { type: 'button', class: !st.santa ? 'on' : '', text: `Me (${S.me.name})`, onclick: () => { st.santa = false; refreshModal('dropForm'); } }),
-          el('button', { type: 'button', class: st.santa ? 'on' : '', disabled: !isGiftee, title: isGiftee ? '' : 'Only for your own giftee', text: 'Your Secret Santa 🎅', onclick: () => { st.santa = true; refreshModal('dropForm'); } }))),
-        st.to !== 'all' ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: st.private, onchange: (e) => { st.private = e.target.checked; } }), el('span', { text: 'Only they can see it' })) : null,
-        st.santa ? el('p', { class: 'small warn', text: 'Signed as Santa: nobody (not even the host) sees it was you. Careful what you write!' }) : null,
+        el('div', { class: 'field' }, el('span', { text: 'Signed' }), el('b', { class: 'forwho', text: 'Your Secret Santa 🎅' })),
+        el('p', { class: 'small warn', text: 'Everyone in the house can read it, but nobody (not even the host) sees it was you. Careful what you write!' }),
         el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: 'Pick another spot', onclick: () => { closeModal(); app.beginDrop(); } }),
           el('button', { type: 'button', class: 'primary', text: 'Put it there', onclick: () => {
             if (!st.text.trim()) { text.focus(); return; }
-            app.send({ t: 'drop', kind: st.kind, to: st.to, text: st.text, santa: st.santa, private: st.private, L: spot.L, x: spot.x, z: spot.z });
-            closeModal(); app.toast(st.santa ? '🎅 Dropped. Nobody saw a thing…' : 'Dropped in the house 📌');
+            const g = myGiftee(); if (!g) { refreshModal('dropForm'); return; }
+            app.send({ t: 'drop', kind: st.kind, to: g.slot, text: st.text, santa: true, L: spot.L, x: spot.x, z: spot.z });
+            closeModal(); app.toast('🎅 Dropped. Nobody saw a thing…');
           } }))];
     };
     openModal('dropForm', build);
   }
-  function dropView(d) {
+  // ───────── the poster board in the garden: every hint and task in one list ─────────
+  const pinFrom = (d) => (d.santa ? (d.mine ? 'You, signed as Secret Santa 🎅' : d.to === S.me.slot ? 'Your Secret Santa 🎅' : `${app.nameOf(d.to)}'s Secret Santa 🎅`) : d.mine ? 'You' : d.from);
+  const pinFor = (d) => (d.to === 'all' ? 'everyone' : d.to === S.me.slot ? 'you' : app.nameOf(d.to));
+  let pinTab = 'all';
+  function openPins(tab = 'all') { pinTab = tab; openModal('pins', buildPins); }
+  // what you can do with a hint or a task: the same buttons on the board and on the single note
+  function pinActs(d) {
+    const forMe = d.to === 'all' || d.to === S.me.slot, b = (text, cls, m) => el('button', { type: 'button', class: cls, text, onclick: () => app.send(m) });
+    if (d.kind !== 'task') return [];
+    if (d.status === 'open' && forMe && !d.mine) return [b('I did it ✔', 'primary', { t: 'dropDone', id: d.id })];
+    if (d.status === 'done' && d.mine) return [b(`Yes, ${d.doer} did it ⭐`, 'primary', { t: 'dropOk', id: d.id }), b('Not yet', 'ghost', { t: 'dropNo', id: d.id })];
+    return [];
+  }
+  function buildPins() {
+    const all = app.pins(), of = (k) => all.filter(d => k === 'all' || d.kind === k), list = of(pinTab), cork = () => sheet.querySelector('.cork');
+    const at = cork()?.scrollTop; if (at) requestAnimationFrame(() => { if (cork()) cork().scrollTop = at; });      // a new note comes in: stay where you were reading
+    const paper = (cls, n, ...kids) => el('li', { class: 'pnote ' + cls, style: `--r:${((n * 37) % 7 - 3) * 0.55}deg` }, kids);
+    const head = (kind, who, me) => el('span', { class: 'pn-head' }, el('b', { text: { hint: 'Hint ?', task: 'Task !' }[kind] || 'Note' }), who ? el('span', { class: me ? 'me' : '', text: `for ${who}` }) : null);
+    const note = (d) => {
+      const acts = pinActs(d);
+      return paper(`${d.kind} ${d.status || ''}`, d.id,
+        el('button', { type: 'button', class: 'pn-read', title: 'Open this note', onclick: () => app.openPin(d) }, head(d.kind, pinFor(d), d.to === S.me.slot), el('span', { class: 'pn-text', text: d.text }), el('span', { class: 'pn-from', text: `From ${pinFrom(d).replace(/^You\b/, 'you')}` })),
+        d.kind !== 'task' ? null : d.status === 'ok' ? el('span', { class: 'pn-stamp', text: `Done by ${d.doer} ⭐` }) : el('span', { class: 'pn-state', text: d.status === 'done' ? `${d.doer} says it's done` : 'Not done yet' }),
+        acts.length ? el('div', { class: 'pn-acts' }, acts) : null);
+    };
+    const tabs = all.length ? el('div', { class: 'seg' }, [['all', 'All'], ['hint', 'Hints'], ['task', 'Tasks']].map(([k, l]) => el('button', { type: 'button', class: pinTab === k ? 'on' : '', 'aria-pressed': String(pinTab === k), text: `${l} (${of(k).length})`, onclick: () => { pinTab = k; if (cork()) cork().scrollTop = 0; refreshModal('pins'); } }))) : null;
+    const empty = [paper('blank', 3, el('span', { class: 'pn-text', text: all.length ? (pinTab === 'task' ? 'No tasks yet…' : 'No hints yet…') : 'Nothing here yet…' }))];
+    if (!all.length) empty.push(paper('hint', 5, head('hint'), el('span', { class: 'pn-text', text: 'A clue about your gift, from your Secret Santa.' })), paper('task', 1, head('task'), el('span', { class: 'pn-text', text: 'A little dare. Do it and you get a ⭐' })));
+    return [closeX(), el('div', { class: 'bd-head' }, el('h2', { text: 'Hints & Tasks' }), tabs),
+      el('div', { class: 'cork', tabindex: '0', role: 'region', 'aria-label': 'Pinned hints and tasks' }, el('ul', { class: 'pnotes' + (list.length ? '' : ' none') }, list.length ? list.map(note) : empty)),
+      el('div', { class: 'bd-foot' }, myGiftee() ? el('button', { type: 'button', class: 'primary', text: '📌 Leave a hint or task', onclick: () => { closeModal(); app.beginDrop(); } }) : el('span', { text: 'After the names are drawn, you can leave hints and tasks for your giftee.' }))];
+  }
+  function dropView(d, board = false) {
     const build = () => {
       const cur = S.drops.get(d.id); if (!cur) return [closeX(), el('p', { text: 'This was removed.' })];
-      const forMe = cur.to === 'all' || cur.to === S.me.slot, task = cur.kind === 'task';
-      const from = cur.santa ? (cur.mine ? 'You, signed as Secret Santa 🎅' : 'Your Secret Santa 🎅') : cur.mine ? 'You' : cur.from;
-      const to = cur.to === 'all' ? 'everyone' : cur.to === S.me.slot ? 'you' : app.nameOf(cur.to);
+      const task = cur.kind === 'task';
+      const from = pinFrom(cur), to = pinFor(cur);
       const status = !task ? null : cur.status === 'open' ? 'Not done yet' : cur.status === 'done' ? `${cur.doer} says it's done. Waiting for ${cur.mine ? 'you' : 'the author'} to check.` : `Done by ${cur.doer} ⭐`;
-      const acts = [];
-      if (task && cur.status === 'open' && forMe && !cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: 'I did it ✔', onclick: () => app.send({ t: 'dropDone', id: cur.id }) }));
-      if (task && cur.status === 'done' && cur.mine) acts.push(el('button', { type: 'button', class: 'primary', text: `Yes, ${cur.doer} did it ⭐`, onclick: () => app.send({ t: 'dropOk', id: cur.id }) }), el('button', { type: 'button', class: 'ghost', text: 'Not yet', onclick: () => app.send({ t: 'dropNo', id: cur.id }) }));
+      const acts = board ? [el('button', { type: 'button', class: 'ghost', text: '← All hints & tasks', onclick: () => openPins(pinTab) })] : [];
+      acts.push(...pinActs(cur));
       if (cur.mine) acts.push(confirmBtn('Remove', 'Tap again to remove', () => { app.send({ t: 'dropDel', id: cur.id }); closeModal(); }, 'ghost'));
       return [closeX(), el('span', { class: 'kicker', text: `${cur.kind}${cur.private ? ' · just for ' + to : ' for ' + to}` }), el('h2', { text: `From ${from}` }),
         el('p', { class: 'droptext', text: cur.text }), status ? el('p', { class: 'small status ' + cur.status, text: status }) : null,
@@ -377,6 +452,7 @@ export function createUI(app) {
     openModal('dropView', build, d.id);
   }
   function dropChanged(d) {
+    refreshModal('pins');
     if (modalKind === 'dropView' && modalId === d.id) { if (d.deleted) closeModal(); else refreshModal('dropView'); }
   }
 
@@ -387,14 +463,18 @@ export function createUI(app) {
   $('#dropBtn').onclick = () => { if (app.isPlacing()) { app.cancelDrop(); app.toast('Cancelled'); } else app.beginDrop(); };
   $('#gifteeChip').onclick = () => { if (!S.giftee) return; if (S.room?.phase === 'revealed') openStockings(S.giftee.slot); else giftTag({ giftee: S.giftee }); };
 
-  function renderMembers() { refreshModal('house'); if (modalKind === 'stockings') refreshModal('stockings'); }
-  function renderRoom() { refreshModal('house'); if (tab === 'mail') renderMail(); badges(); }
+  // someone coming online or going only redraws the list, so the host's half-typed settings stay
+  function renderMembers() {
+    if (modalKind === 'house') { if (shownPeople === S.members.size) refreshPeople(); else refreshModal('house'); }
+    if (modalKind === 'stockings') refreshModal('stockings');
+  }
+  function renderRoom() { refreshModal('house'); refreshModal('pins'); if (tab === 'mail') renderMail(); badges(); }
 
   return {
     gate, hideGate, creator,
     openDrawer, closeDrawer, toggleDrawer, drawerOpen, drawerTab: () => tab,
     setChat, addChat, setMail, addMail,
-    openHouse, openStockings, wishChanged, dropForm, dropView, dropChanged, giftTag, ask,
+    openHouse, openStockings, wishChanged, giftChanged, dropForm, dropView, dropChanged, openPins, giftTag, ask,
     renderMembers, renderRoom,
     modalOpen: () => !!modalKind || !creatorEl.classList.contains('hidden') || !gateEl.classList.contains('hidden'),
     closeTop: () => { if (modalKind) { closeModal(); return true; } if (drawerOpen()) { closeDrawer(); return true; } if (!creatorEl.classList.contains('hidden') && cCanCancel) { closeCreator(false); return true; } return false; },

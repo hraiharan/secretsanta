@@ -4,10 +4,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import { drawCircle } from './draw.js';
 import { hashPin, randomId, cleanName } from './auth.js';
+import * as T from './games/tables.js';
+import { PAY, SHOP } from '../public/shared/shop.js';
 
 export const MAX_MEMBERS = 10;
+export const SNOWMAN_PIECES = 10;
+const AWAY_LONG = 15000;     // offline for this long and then back = the others hear "… is online now" (a page reload or a short connection drop is not news)
+const TOP = 9;               // floors: 0 = outside, ground floor and the common room, 1 = upstairs in the house, 2–9 = floors 1–8 of the games tower
 const COSTUMES = ['tiger', 'bunny', 'bear', 'cat', 'bob', 'tropical', 'office', 'reindeer', 'elf'];
 const HAIRSTYLES = ['long', 'short'];
+const STYLES = ['story', 'anime', 'clay', 'paper', 'doll'];   // how the character is made (public/people.js)
 const KINDS = ['hint', 'task', 'note'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
@@ -21,6 +27,7 @@ export function cleanChar(c) {
   const o = {
     costume: COSTUMES.includes(c.costume) ? c.costume : 'bear',
     hairStyle: HAIRSTYLES.includes(c.hairStyle) ? c.hairStyle : 'short',
+    style: STYLES.includes(c.style) ? c.style : 'story',
     skin: hex(c.skin, '#f3c6a2'), hair: hex(c.hair, '#2a1b14'), shirt: hex(c.shirt, '#d94141'), pants: hex(c.pants, '#2b2a33'),
     shoes: hex(c.shoes, '#ffffff'), eyes: hex(c.eyes, '#6a4330'),
     lashes: c.lashes !== false, eyeGlow: num(c.eyeGlow, 0, 1, 0.12),
@@ -40,6 +47,9 @@ export function cleanSettings(s, old = {}) {
   };
 }
 // "2026-12-25T18:00" typed in the host's local time → epoch ms
+// what somebody bought in the shop: { gold: 1, pet: 0 } = both are theirs, the golden name is switched on
+const owns = (m) => { try { return JSON.parse(m.has || '{}'); } catch { return {}; } };
+const rng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const localToMs = (iso, tz) => { if (!iso) return 0; const t = Date.parse(iso.length === 10 ? iso + 'T00:00:00Z' : iso + ':00Z'); return Number.isFinite(t) ? t + tz * 60000 : 0; };
 
 export class HouseRoom extends DurableObject {
@@ -53,35 +63,63 @@ export class HouseRoom extends DurableObject {
       'CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT, name TEXT, text TEXT, ts INTEGER)',
       'CREATE TABLE IF NOT EXISTS pairs (santa TEXT PRIMARY KEY, giftee TEXT)',
       'CREATE TABLE IF NOT EXISTS mail (id INTEGER PRIMARY KEY AUTOINCREMENT, draw INTEGER, santa TEXT, giftee TEXT, by_santa INTEGER, text TEXT, ts INTEGER)',
+      'CREATE TABLE IF NOT EXISTS gifts (sub TEXT PRIMARY KEY, draw INTEGER)',
+      'CREATE TABLE IF NOT EXISTS snowman (piece INTEGER PRIMARY KEY, sub TEXT, name TEXT, day TEXT)',   // the shared snowman in the garden: one piece per person per day   // "I've bought my gift" (counts only for the current draw)
+      'CREATE TABLE IF NOT EXISTS game_wins (sub TEXT, game TEXT, wins INTEGER, PRIMARY KEY (sub, game))',
+      'CREATE TABLE IF NOT EXISTS gallery (id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT, name TEXT, word TEXT, d TEXT, ts INTEGER)',   // the best builds from Build It Together, on the wall of the Art Studio
       'CREATE TABLE IF NOT EXISTS drops (id INTEGER PRIMARY KEY AUTOINCREMENT, draw INTEGER, author TEXT, target TEXT, kind TEXT, text TEXT, santa INTEGER, private INTEGER, L INTEGER, x REAL, z REAL, status TEXT, doer TEXT, ts INTEGER)',
     ]) this.sql.exec(q);
+    // when someone was last connected, their coins, good luck for their next game, and what they bought (houses made before this existed get the columns here)
+    const cols = new Set(this.rows('PRAGMA table_info(members)').map(c => c.name));
+    for (const [c, type] of [['seen', 'INTEGER DEFAULT 0'], ['coins', `INTEGER DEFAULT ${PAY.start}`], ['luck', 'INTEGER DEFAULT 0'], ['has', "TEXT DEFAULT ''"]]) if (!cols.has(c)) this.sql.exec(`ALTER TABLE members ADD COLUMN ${c} ${type}`);
     this.pos = new Map();    // sub → last position (memory only, too chatty to store)
     this.rate = new Map();   // `${sub}:${kind}` → [tokens, last]
+    this.tables = {};        // the game tables (loaded from storage when first needed)
+    // Kept in memory so that walking and playing cost no database reads, and nothing is written twice. Storage is always written first.
+    this.kv = new Map(this.rows('SELECT k, v FROM kv').map(r => [r.k, r.v]));
+    this.slots = null;       // sub → house slot
+    this.saving = new Map(); // table id → timer: a live game is saved every second or two, not on every move
+    this.alarmAt = -1;       // when the alarm goes off (-1 = not looked up yet, 0 = none)
   }
 
   // ───────── small storage helpers ─────────
   rows(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   one(q, ...a) { return this.rows(q, ...a)[0] || null; }
-  get(k, d = '') { const r = this.one('SELECT v FROM kv WHERE k = ?', k); return r ? r.v : d; }
-  set(k, v) { this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v)); }
+  get(k, d = '') { return this.kv.has(k) ? this.kv.get(k) : d; }
+  set(k, v) {
+    v = String(v); if (this.kv.get(k) === v) return;
+    this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); this.kv.set(k, v);
+  }
   settings() { try { return JSON.parse(this.get('settings', '{}')); } catch { return {}; } }
   phase() { return this.get('phase', 'lobby'); }
   drawNo() { return +this.get('draw', '0'); }
   owner() { return this.get('owner'); }
   member(sub) { return sub ? this.one('SELECT * FROM members WHERE sub = ?', sub) : null; }
   members() { return this.rows('SELECT * FROM members ORDER BY slot'); }
-  slotOf(sub) { const m = this.member(sub); return m ? m.slot : null; }
+  slotOf(sub) { this.slots ||= new Map(this.rows('SELECT sub, slot FROM members').map(m => [m.sub, m.slot])); return this.slots.get(sub) ?? null; }
   online(sub) { return this.ctx.getWebSockets(sub).some(w => w.readyState === 1); }
+  // how many people have bought their gift this draw: everyone sees the number (presents under the tree), never who
+  giftCount() { return this.phase() === 'lobby' ? 0 : this.one('SELECT COUNT(*) AS n FROM gifts g JOIN members m ON m.sub = g.sub WHERE g.draw = ?', this.drawNo()).n; }
+  // the shared snowman: how many pieces it has, whether you've added one today, and (only after the reveal) who added what
+  today() { return new Date(Date.now() - (this.settings().tz || 0) * 60000).toISOString().slice(0, 10); }
+  snowman(sub) {
+    const rows = this.rows('SELECT piece, sub, name, day FROM snowman ORDER BY piece'), t = this.today();
+    return { n: rows.length, today: rows.some(r => r.sub === sub && r.day === t),
+      names: this.phase() === 'revealed' ? rows.map(r => { const m = this.member(r.sub); return m ? m.name : r.name; }) : null };
+  }
+  // the record player in the living room: which carol is on and when it started (everyone hears it in step)
+  music() { try { const m = JSON.parse(this.get('music', 'null')); return m && m.song ? m : null; } catch { return null; } }
+  bought(sub) { return this.phase() !== 'lobby' && !!this.one('SELECT 1 AS x FROM gifts WHERE sub = ? AND draw = ?', sub, this.drawNo()); }
 
   roomInfo() {
     const s = this.settings();
     return { code: this.get('code'), title: s.title, budget: s.budget, exchangeAt: s.exchangeAt, revealAt: s.revealAt, tz: s.tz || 0,
-      phase: this.phase(), draw: this.drawNo(), max: MAX_MEMBERS, host: this.get('ownerName') };
+      phase: this.phase(), draw: this.drawNo(), max: MAX_MEMBERS, host: this.get('ownerName'), gifts: this.giftCount() };
   }
   pub(m) {
     let cfg = null; try { cfg = JSON.parse(m.cfg || 'null'); } catch {}
     let pos = this.pos.get(m.sub) || null; if (!pos && m.pos) try { pos = JSON.parse(m.pos); } catch {}
-    return { slot: m.slot, name: m.name, pic: m.pic || '', cfg, wish: m.wish || '', stars: m.stars || 0,
+    return { slot: m.slot, name: m.name, pic: m.pic || '', cfg, wish: m.wish || '', stars: m.stars || 0, coins: m.coins || 0, luck: m.luck ? 1 : 0, has: owns(m),
       admin: m.sub === this.owner(), guest: m.kind === 'guest', online: this.online(m.sub), pos };
   }
 
@@ -159,23 +197,28 @@ export class HouseRoom extends DurableObject {
       while (taken.has(name.toLowerCase())) name = `${cleanName(user.name).slice(0, 17)} ${n++}`;
       this.sql.exec('INSERT INTO members (sub, slot, name, pic, kind, cfg, joined) VALUES (?, ?, ?, ?, ?, NULL, ?)',
         user.sub, slot, name, user.pic || '', user.kind || 'guest', Date.now());
-      m = this.member(user.sub); fresh = true;
+      m = this.member(user.sub); fresh = true; this.slots = null;
       if (user.kind !== 'guest') this.ctx.waitUntil(this.env.USERS.get(this.env.USERS.idFromName(user.sub)).addRoom(this.get('code'), user.sub === this.owner() ? 'host' : 'member').catch(() => {}));
     }
+    const back = !fresh && !this.online(user.sub) && Date.now() - (m.seen || 0) > AWAY_LONG;
     for (const old of this.ctx.getWebSockets(user.sub)) { this.send(old, { t: 'replaced' }); try { old.close(4000, 'replaced'); } catch {} }
     this.ctx.acceptWebSocket(server, [user.sub]);
-    server.serializeAttachment({ sub: user.sub });
+    this.sql.exec('UPDATE members SET seen = ? WHERE sub = ?', Date.now(), user.sub);   // also saved when they leave; this one is for a connection that ends without a goodbye
+    server.serializeAttachment({ sub: user.sub, slot: m.slot });
     this.send(server, this.welcome(user.sub));
-    this.toAll({ t: 'member', m: this.pub(m), fresh }, user.sub);
+    this.toAll({ t: 'member', m: this.pub(m), fresh, back }, user.sub);
+    for (const t of this.playing(user.sub)) await this.tableChanged(t, T.presence(t, this.gameCtx()) || {});   // back in the middle of a live game
     return new Response(null, { status: 101, webSocket: client });
   }
 
   welcome(sub) {
     const me = this.member(sub), phase = this.phase(), draw = this.drawNo();
     const chat = this.rows('SELECT id, sub, name, text, ts FROM chat ORDER BY id DESC LIMIT 200').reverse().map(c => this.chatView(c));
-    return { t: 'welcome', you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest' },
+    return { t: 'welcome', you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest', bought: this.bought(sub) },
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
       giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub),
+      music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), now: Date.now(),
+      tables: Object.keys(T.GAMES).map(id => this.table(id)).filter(t => !T.blank(t)).map(t => ({ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined })),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
   }
   chatView(c) { return { id: c.id, slot: this.slotOf(c.sub), name: c.name, text: c.text, ts: c.ts }; }
@@ -202,39 +245,189 @@ export class HouseRoom extends DurableObject {
   dropsFor(sub) { return this.rows('SELECT * FROM drops ORDER BY id').filter(d => this.dropVisible(d, sub)).map(d => this.dropView(d, sub)); }
   pushDrop(d) { this.toEach(sub => (this.dropVisible(d, sub) ? { t: 'drop', d: this.dropView(d, sub) } : null)); }
 
-  // ───────── reveal + alarm ─────────
-  async scheduleReveal() {
-    const s = this.settings(), at = localToMs(s.revealAt, s.tz || 0);
-    if (this.phase() === 'drawn' && at > Date.now()) await this.ctx.storage.setAlarm(at);
-    else await this.ctx.storage.deleteAlarm();
+  // ───────── the games: tables in the hall and on every floor of the tower (rules in src/games/) ─────────
+  table(id) {
+    if (!Object.hasOwn(T.GAMES, id)) return null;
+    if (!this.tables[id]) { let t = null; try { t = JSON.parse(this.get('table:' + id, 'null')); } catch {} this.tables[id] = t || T.newTable(id); }
+    return this.tables[id];
   }
-  async alarm() { if (this.phase() === 'drawn') this.reveal(); }
+  playing(sub) { return Object.keys(T.GAMES).map(id => this.table(id)).filter(t => t.phase === 'playing' && T.isLive(t) && t.players.includes(sub)); }
+  gameCtx() { return { now: Date.now(), rng, online: (sub) => this.online(sub) }; }
+  tableMsg(t) { return { t: 'table', id: t.id, pub: T.publicView(t, (sub) => this.slotOf(sub), Date.now()) }; }
+  // Save a table and tell everyone; each player also gets their own cards, which nobody else is sent.
+  // Live games change all the time: only the people at the table hear about every little thing, and it is saved a moment later.
+  async tableChanged(t, r = {}) {
+    const live = T.isLive(t), big = !live || r.moved || r.ended, msg = this.tableMsg(t), now = Date.now();
+    if (big) this.saveTable(t.id); else if (!this.saving.has(t.id)) this.saving.set(t.id, setTimeout(() => this.saveTable(t.id), 1500));
+    if (!live) {
+      this.toAll(msg);
+      if (t.phase !== 'waiting') for (const sub of t.players) this.toSub(sub, { t: 'hand', id: t.id, view: T.privateView(t, sub, now) });
+    } else {
+      const at = this.crowd(t);
+      this.toEach(sub => (at.has(sub) ? { ...msg, mine: T.privateView(t, sub, now) } : big ? msg : null));
+    }
+    if (r.ended && !r.walkover && !r.practice) {
+      for (const sub of t.winners) this.sql.exec('INSERT INTO game_wins (sub, game, wins) VALUES (?, ?, 1) ON CONFLICT(sub, game) DO UPDATE SET wins = wins + 1', sub, t.id);
+      if (t.winners.length) this.toAll({ t: 'wins', ...this.wins() });
+      this.pay(t);
+    }
+    if (r.ended && !r.practice) this.frame(T.trophy(t));
+    await this.schedule();
+  }
+  // the best build of a round goes into the gallery; the wall keeps the last twelve
+  frame(x) {
+    const m = x && this.member(x.sub); if (!m) return;
+    this.sql.exec('INSERT INTO gallery (sub, name, word, d, ts) VALUES (?, ?, ?, ?, ?)', m.sub, m.name, x.word, x.d, Date.now());
+    this.sql.exec('DELETE FROM gallery WHERE id NOT IN (SELECT id FROM gallery ORDER BY id DESC LIMIT 12)'); this.toAll({ t: 'gallery', list: this.gallery() });
+  }
+  gallery() { return this.rows('SELECT name, word, d, ts FROM gallery ORDER BY id DESC'); }
+  // coins for a game that was played to the end: ten for a win, two for everybody else who is still at the table
+  pay(t) {
+    const c = [];
+    for (const sub of new Set(t.players)) {
+      const won = t.winners.includes(sub), m = won || t.seats.includes(sub) ? this.member(sub) : null; if (!m) continue;
+      const lucky = won && m.luck ? 1 : 0, n = won ? PAY.win * (lucky ? PAY.luck : 1) : PAY.play;
+      this.sql.exec('UPDATE members SET coins = coins + ?, luck = 0 WHERE sub = ?', n, sub); c.push([m.slot, (m.coins || 0) + n, n, lucky]);
+    }
+    if (c.length) this.toAll({ t: 'coins', id: t.id, round: t.round, c });
+  }
+  // Somebody in front of the television sees a game live without going there. Who watches what is noted on their connection, so it
+  // also survives the house going to sleep; "eyes" is only a quick copy of those notes.
+  crowd(t) {
+    if (!this.eyes) { this.eyes = []; for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (a?.tv) this.eyes.push([a.sub, a.tv]); } }
+    const all = new Set([...t.seats, ...t.players]); for (const [sub, id] of this.eyes) if (id === t.id) all.add(sub); return all;
+  }
+  saveTable(id) { clearTimeout(this.saving.get(id)); this.saving.delete(id); this.set('table:' + id, JSON.stringify(this.tables[id])); }
+  // the scoreboards: everyone's total, and the champion of each game
+  wins() {
+    const rows = this.rows('SELECT w.game, w.wins, m.name, m.slot FROM game_wins w JOIN members m ON m.sub = w.sub ORDER BY w.wins DESC, m.slot'), sum = new Map(), by = {};
+    for (const r of rows) { const e = sum.get(r.slot) || { name: r.name, slot: r.slot, wins: 0 }; e.wins += r.wins; sum.set(r.slot, e); by[r.game] ||= { name: r.name, wins: r.wins }; }
+    return { list: [...sum.values()].sort((a, b) => b.wins - a.wins || a.slot - b.slot).slice(0, 10), by };
+  }
+  async leaveTables(sub, except = null) {
+    for (const id of Object.keys(T.GAMES)) {
+      const t = this.table(id); if (id === except || !(t.seats.includes(sub) || t.players.includes(sub) && t.phase === 'playing')) continue;
+      const r = T.leave(t, sub, this.gameCtx()); await this.tableChanged(t, r);
+    }
+  }
+
+  // ───────── reveal + alarm ─────────
+  // There is only one alarm, so it is set to whatever comes first: the reveal, or a turn running out at a table.
+  async schedule() {
+    const s = this.settings(), at = localToMs(s.revealAt, s.tz || 0), now = Date.now();
+    // a reveal time already in the past does nothing, unless it was scheduled and is just about to go off
+    const due = this.phase() === 'drawn' && at && (at > now || this.get('revealDue') === String(at)) ? at : 0;
+    this.set('revealDue', due || '');
+    const times = Object.keys(T.GAMES).map(id => this.table(id).deadline).filter(Boolean); if (due) times.push(Math.max(due, now + 50));
+    // Setting the alarm costs a database write, so it is only moved when it has to go off sooner. One that goes off early just looks again.
+    if (this.alarmAt < 0) this.alarmAt = (await this.ctx.storage.getAlarm()) || 0;
+    const at2 = times.length ? Math.min(...times) : 0;
+    if (at2 && (!this.alarmAt || at2 < this.alarmAt)) { this.alarmAt = at2; await this.ctx.storage.setAlarm(at2); }
+  }
+  async alarm() {
+    this.alarmAt = 0;
+    const now = Date.now(), was = this.get('revealDue', 'old');           // 'old': set by the version before the Game Hall, when the alarm was only for the reveal
+    if (this.phase() === 'drawn' && (was === 'old' || (+was && now >= +was - 50))) this.reveal();
+    for (const id of Object.keys(T.GAMES)) { const t = this.table(id), r = T.timeout(t, { ...this.gameCtx(), now: now + 50 }); if (r) await this.tableChanged(t, r); }
+    await this.schedule();
+  }
   reveal() {
     this.set('phase', 'revealed');
-    this.toAll({ t: 'phase', phase: 'revealed', room: this.roomInfo(), pairs: this.publicPairs() });
+    this.toAll({ t: 'phase', phase: 'revealed', room: this.roomInfo(), pairs: this.publicPairs(), snowman: this.snowman(null) });
   }
 
   // ───────── WebSocket: messages ─────────
+  // walking around, and moving in a live game: checked, then passed on. Never saved, never read from the database.
+  fast(sub, m) {
+    const slot = this.slotOf(sub); if (slot === null) return;
+    if (m.t === 'pos') {
+      if (this.limited(sub, 'pos', 25, 30)) return;
+      const p = m.p; if (!p || typeof p !== 'object') return;
+      const pos = { x: num(p.x, -20, 9.5), y: num(p.y, -1, 9), z: num(p.z, -9.5, 23), L: Math.round(num(p.L, 0, TOP)), yaw: num(p.yaw, -10, 10), mv: p.mv ? 1 : 0, sit: p.sit ? 1 : 0 };
+      this.pos.set(sub, pos); this.toAll({ t: 'pos', slot, p: pos }, sub); return;
+    }
+    if (this.limited(sub, 'live', 18, 40)) return;
+    const t = this.table(String(m.id)); if (!t) return;
+    const p = T.relay(t, sub, m.a, this.gameCtx()); if (p < 0) return;
+    const s = JSON.stringify({ t: 'live', id: t.id, p, a: m.a });
+    for (const to of this.crowd(t)) if (to !== sub) for (const ws of this.ctx.getWebSockets(to)) this.send(ws, s);
+  }
   async webSocketMessage(ws, raw) {
     const att = ws.deserializeAttachment(); if (!att) return;
-    const sub = att.sub, me = this.member(sub);
-    if (!me) { this.send(ws, { t: 'kicked' }); try { ws.close(4001, 'not a member'); } catch {} return; }
     if (typeof raw !== 'string' || raw.length > 8000) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
+    const sub = att.sub;
+    if (m.t === 'pos' || m.t === 'live') { this.fast(sub, m); return; }        // many times a second: no database at all
+    const me = this.member(sub);
+    if (!me) { this.send(ws, { t: 'kicked' }); try { ws.close(4001, 'not a member'); } catch {} return; }
     const slot = me.slot, admin = sub === this.owner(), phase = this.phase();
     const err = (text) => this.send(ws, { t: 'err', text });
     const slow = (kind) => { if (this.limited(sub, kind, 1.5, 5)) { err('Slow down a little 🙂'); return true; } return false; };
 
     switch (m.t) {
-      case 'pos': {
-        if (this.limited(sub, 'pos', 25, 30)) return;
-        const p = m.p; if (!p || typeof p !== 'object') return;
-        const pos = { x: num(p.x, -9.5, 9.5), y: num(p.y, -1, 9), z: num(p.z, -9.5, 9.5), L: p.L ? 1 : 0, yaw: num(p.yaw, -10, 10), mv: p.mv ? 1 : 0, sit: p.sit ? 1 : 0 };
-        this.pos.set(sub, pos); this.toAll({ t: 'pos', slot, p: pos }, sub); return;
-      }
       case 'say': if (this.limited(sub, 'say', 2, 4)) return; this.toAll({ t: 'say', slot, text: line(m.text, 120), jump: m.jump ? 1 : 0 }, sub); return;
       case 'visit': if (this.limited(sub, 'visit', 2, 4)) return; this.toAll({ t: 'visit', slot, id: line(m.id, 24) }, sub); return;
+      case 'toss': {                             // a coin into the fountain: good luck, so the next win pays double
+        if (this.limited(sub, 'toss', 1, 4)) return;
+        if (!(me.coins >= 1)) return err('You have no coins left. Every game you play pays a few.');
+        this.sql.exec('UPDATE members SET coins = coins - 1, luck = 1 WHERE sub = ?', sub);
+        this.toAll({ t: 'toss', slot, coins: me.coins - 1 }); return;
+      }
+      case 'buy': {                              // the little shop. For something you already have, this switches it on or off
+        if (this.limited(sub, 'buy', 2, 6)) return;
+        const item = SHOP.find(i => i.id === m.id), has = owns(me); if (!item) return;
+        const mine = Object.hasOwn(has, item.id), left = (me.coins || 0) - (mine ? 0 : item.price);
+        if (left < 0) return err(`That costs ${item.price} coins and you have ${me.coins || 0}.`);
+        if (!item.once) has[item.id] = mine ? (m.on ? 1 : 0) : 1;
+        this.sql.exec('UPDATE members SET coins = ?, has = ? WHERE sub = ?', left, JSON.stringify(has), sub);
+        this.toAll({ t: 'bought', slot, id: item.id, coins: left, has, fresh: mine ? 0 : 1 }); return;
+      }
+      case 'snowman': {                          // add the next piece to the snowman (once a day each, 10 pieces)
+        if (this.limited(sub, 'snowman', 0.5, 2)) return;
+        const n = this.one('SELECT COUNT(*) AS n FROM snowman').n, t = this.today();
+        if (n >= SNOWMAN_PIECES) return err('The snowman is finished! ☃️');
+        if (this.one('SELECT 1 AS x FROM snowman WHERE sub = ? AND day = ?', sub, t)) return err('You already added a piece today. Come back tomorrow!');
+        this.sql.exec('INSERT INTO snowman (piece, sub, name, day) VALUES (?, ?, ?, ?)', n, sub, me.name, t);
+        this.send(ws, { t: 'snowmanYou', piece: n });
+        const st = this.snowman(null); this.toAll({ t: 'snowman', n: st.n, names: st.names }); return;
+      }
+      case 'music': {                            // someone pressed the record player: next carol (0 = off)
+        if (this.limited(sub, 'music', 1, 3)) return;
+        const song = Math.max(0, Math.min(4, Math.floor(+m.song) || 0)), at = Date.now();
+        this.set('music', JSON.stringify({ song, at, slot }));
+        this.toAll({ t: 'music', song, at, slot }); return;
+      }
+      case 'piano': {                            // notes from the piano in the common room: [key, milliseconds, key, milliseconds, …]
+        if (this.limited(sub, 'piano', 8, 20) || !Array.isArray(m.n)) return;
+        const n = m.n.slice(0, 24).map((v, i) => (i % 2 ? num(v, 0, 1000) : Math.round(num(v, 36, 96, 60)))); if (n.length % 2) n.pop();
+        if (n.length) this.toAll({ t: 'piano', slot, n }, sub); return;
+      }
+      case 'table': {                            // the games: sit down, choose options, start, play a move, get up
+        const t = this.table(String(m.id)); if (!t) return;
+        if (this.limited(sub, 'table', 8, 20)) return;
+        const c = this.gameCtx(); let r;
+        if (m.op === 'sit') { r = T.sit(t, sub); if (!r.error) await this.leaveTables(sub, t.id); }
+        else if (m.op === 'leave') { if (!t.seats.includes(sub) && !(t.phase === 'playing' && t.players.includes(sub))) return; r = T.leave(t, sub, c); }
+        else if (m.op === 'opt') r = T.choose(t, sub, String(m.k), m.v);
+        else if (m.op === 'start') r = T.start(t, sub, c);
+        else if (m.op === 'act') r = T.act(t, sub, m.a, c);
+        else return;
+        if (r.error) { this.send(ws, { t: 'tableErr', id: t.id, text: r.error }); return; }
+        await this.tableChanged(t, r);
+        if (m.op === 'sit') { const x = T.extra(t); if (x) this.send(ws, { t: 'extra', id: t.id, x }); }
+        return;
+      }
+      case 'watch': {                            // the television: show me this game live (without an id: switch it off)
+        if (this.limited(sub, 'watch', 2, 8)) return;
+        const t = m.id ? this.table(String(m.id)) : null; ws.serializeAttachment({ ...att, tv: t ? t.id : undefined }); this.eyes = null; if (!t) return;
+        this.send(ws, { ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), tv: 1 }); const x = T.extra(t); if (x) this.send(ws, { t: 'extra', id: t.id, x }); return;
+      }
+      case 'call': {                             // "come and play!": everyone gets a pop-up with a Join button
+        const t = this.table(String(m.id)); if (!t || !t.seats.includes(sub) || t.phase === 'playing') return;
+        if (this.limited(sub, 'call', 1 / 15, 2)) return err('You just called everyone. Give them a moment.');
+        this.toAll({ t: 'call', slot, id: t.id }, sub); this.send(ws, { t: 'called', id: t.id }); return;
+      }
       case 'emote': if (this.limited(sub, 'say', 2, 4)) return; this.toAll({ t: 'emote', slot, e: line(m.e, 12) }, sub); return;
 
       case 'char': {
@@ -275,7 +468,19 @@ export class HouseRoom extends DurableObject {
           this.sql.exec('INSERT INTO mail (draw, santa, giftee, by_santa, text, ts) VALUES (?, ?, ?, 0, ?, ?)', draw, p.santa, sub, text, ts);
           this.toSub(sub, { t: 'mail', box: 'santa', msg: { mine: true, text, ts } });
           this.toSub(p.santa, { t: 'mail', box: 'giftee', msg: { mine: false, text, ts } });
-        }
+        } else return;
+        this.toAll({ t: 'post' });                // everyone sees a letter fly up the chimney (no names, no direction)
+        return;
+      }
+      case 'bought': {                           // I've bought (and wrapped) my gift: a present appears under everyone's tree
+        if (slow('bought')) return;
+        if (phase === 'lobby') return err('You can mark your gift as bought after the names are drawn.');
+        const on = !!m.on, was = this.bought(sub);
+        if (on === was) { this.send(ws, { t: 'bought', on }); return; }
+        if (on) this.sql.exec('INSERT INTO gifts (sub, draw) VALUES (?, ?) ON CONFLICT(sub) DO UPDATE SET draw = excluded.draw', sub, this.drawNo());
+        else this.sql.exec('DELETE FROM gifts WHERE sub = ?', sub);
+        this.send(ws, { t: 'bought', on });
+        this.toAll({ t: 'gifts', n: this.giftCount(), added: on });
         return;
       }
       case 'drop': {
@@ -292,7 +497,7 @@ export class HouseRoom extends DurableObject {
         }
         const priv = m.private && target !== 'all' ? 1 : 0;
         this.pushDrop(this.one('INSERT INTO drops (draw, author, target, kind, text, santa, private, L, x, z, status, doer, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) RETURNING *',
-          this.drawNo(), sub, target, kind, text, santa, priv, m.L ? 1 : 0, num(m.x, -8.8, 8.8), num(m.z, -8.8, 8.8), kind === 'task' ? 'open' : '', Date.now()));
+          this.drawNo(), sub, target, kind, text, santa, priv, m.L ? 1 : 0, num(m.x, -19, 8.8), num(m.z, -8.8, 22), kind === 'task' ? 'open' : '', Date.now()));
         return;
       }
       case 'dropDone': {
@@ -332,7 +537,7 @@ export class HouseRoom extends DurableObject {
         if (!admin) return;
         const s = cleanSettings(m.s, this.settings());
         this.set('settings', JSON.stringify(s));
-        await this.scheduleReveal();
+        await this.schedule();
         this.toAll({ t: 'room', room: this.roomInfo() }); return;
       }
       case 'draw': {
@@ -343,7 +548,7 @@ export class HouseRoom extends DurableObject {
         this.sql.exec('DELETE FROM pairs');
         for (const p of pairs) this.sql.exec('INSERT INTO pairs (santa, giftee) VALUES (?, ?)', p.santa, p.giftee);
         this.set('draw', this.drawNo() + 1); this.set('phase', 'drawn');
-        await this.scheduleReveal();
+        await this.schedule();
         const room = this.roomInfo();
         this.toEach(s => ({ t: 'phase', phase: 'drawn', room, giftee: this.gifteeOf(s), drops: this.dropsFor(s), mail: this.mailFor(s, this.drawNo()) }));
         return;
@@ -351,20 +556,23 @@ export class HouseRoom extends DurableObject {
       case 'undraw': {                           // "redraw": back to the lobby, everyone gets a new giftee on the next draw
         if (!admin || phase === 'lobby') return;
         this.sql.exec('DELETE FROM pairs'); this.set('phase', 'lobby'); this.set('draw', this.drawNo() + 1);   // old Santa hints + mail belong to the old draw
-        await this.ctx.storage.deleteAlarm();
+        await this.schedule();
         const room = this.roomInfo();
         this.toEach(s => ({ t: 'phase', phase: 'lobby', room, redraw: true, giftee: null, drops: this.dropsFor(s), mail: { giftee: [], santa: [] } }));
         return;
       }
-      case 'reveal': if (!admin || phase !== 'drawn') return; await this.ctx.storage.deleteAlarm(); this.reveal(); return;
+      case 'reveal': if (!admin || phase !== 'drawn') return; this.reveal(); await this.schedule(); return;
       case 'kick': {
         if (!admin) return;
         if (phase !== 'lobby') return err('Redraw first: people can only be removed before the names are drawn.');
         const t = this.one('SELECT * FROM members WHERE slot = ?', +m.slot);
         if (!t || t.sub === sub) return;
-        this.sql.exec('DELETE FROM members WHERE sub = ?', t.sub);
+        await this.leaveTables(t.sub);
+        this.sql.exec('DELETE FROM game_wins WHERE sub = ?', t.sub); this.sql.exec('DELETE FROM gallery WHERE sub = ?', t.sub);
+        this.sql.exec('DELETE FROM members WHERE sub = ?', t.sub); this.slots = null;
         this.sql.exec('DELETE FROM guests WHERE sub = ?', t.sub);
         this.sql.exec('DELETE FROM drops WHERE author = ? OR target = ?', t.sub, t.sub);
+        this.sql.exec('DELETE FROM gifts WHERE sub = ?', t.sub);
         this.pos.delete(t.sub);
         for (const w of this.ctx.getWebSockets(t.sub)) { this.send(w, { t: 'kicked' }); try { w.close(4001, 'removed'); } catch {} }
         this.toAll({ t: 'gone', slot: t.slot });
@@ -374,14 +582,22 @@ export class HouseRoom extends DurableObject {
     }
   }
 
-  async webSocketClose(ws) { this.closed(ws); }
-  async webSocketError(ws) { this.closed(ws); }
-  closed(ws) {
-    const att = ws.deserializeAttachment(); if (!att) return;
+  async webSocketClose(ws) { await this.closed(ws); }
+  async webSocketError(ws) { await this.closed(ws); }
+  async closed(ws) {
+    const att = ws.deserializeAttachment(); if (!att) return; this.eyes = null;
     try { ws.close(1000, 'bye'); } catch {}
     const m = this.member(att.sub); if (!m) return;
     if (this.ctx.getWebSockets(att.sub).some(w => w !== ws && w.readyState === 1)) return;
     const p = this.pos.get(att.sub); if (p) this.sql.exec('UPDATE members SET pos = ? WHERE sub = ?', JSON.stringify({ ...p, mv: 0 }), att.sub);
+    this.sql.exec('UPDATE members SET seen = ? WHERE sub = ?', Date.now(), att.sub);          // only for welcoming people back after a long time: nobody is told when somebody was last here
     this.toAll({ t: 'offline', slot: m.slot }, att.sub);
+    // someone in the middle of a game gets a short while to come back; anyone else gives up their chair
+    for (const id of Object.keys(T.GAMES)) {
+      const t = this.table(id), playing = t.phase === 'playing' && t.players.includes(att.sub);
+      if (!playing && t.seats.includes(att.sub)) await this.tableChanged(t, T.leave(t, att.sub, this.gameCtx()));
+      else if (playing && T.isLive(t)) await this.tableChanged(t, T.presence(t, this.gameCtx()) || {});
+      else if (playing && t.players[t.g.turn] === att.sub) { t.deadline = Math.min(t.deadline, Date.now() + T.AWAY_MS); await this.tableChanged(t); }
+    }
   }
 }

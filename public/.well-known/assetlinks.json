@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.secretsantahouse.app",
+    "sha256_cert_fingerprints": ["AA:03:E8:17:5F:5C:F7:84:50:C3:E2:73:4A:25:DD:0B:0F:4B:EA:34:81:A4:1E:91:16:16:78:10:61:03:4E:FD"]
+  }
+}]
