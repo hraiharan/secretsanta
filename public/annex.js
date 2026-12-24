@@ -3,9 +3,9 @@
 // plaza.js calls buildAnnex(…). Whatever would hide the room while you are inside goes into `roof`, which fades away.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { batch, addSkin, hasSkin, GLOW } from './kit3d.js?v=25';
-import { skins } from './surfaces.js?v=25';
-import * as A from './arch.js?v=25';
+import { batch, addSkin, hasSkin, GLOW } from './kit3d.js?v=26';
+import { skins } from './surfaces.js?v=26';
+import * as A from './arch.js?v=26';
 
 const { STEEL, STEEL2, OAK, BRASS, SNOW, WARM, tone, dice } = A, Q = Math.PI / 2, FO = 'Fredoka, sans-serif';
 const RF = { x0: -18.9, x1: -7.1, z0: 10.46, z1: 22.4, y: 3.2, h: 0.42, sky: [-17.0, -9.6, 12.2, 20.2] };                          // the roof of the pavilion and the skylight in it
@@ -66,7 +66,7 @@ export function buildAnnex({ scene, hallG, roof, HALL, LIFT, MAT, TEX, glassM, c
     // two doors of steel and glass, standing open against the sides of the porch
     for (const [z, s] of [[D0 + 0.035, 1], [D1 - 0.035, -1]]) b.at(X1 + 0.1, HF, z, 0, () => {
       const w = 1.0, h = 2.42; for (const x of [0.035, w - 0.035]) b.box(0.07, h, 0.05, STEEL, x, h / 2, 0); for (const y of [0.09, 1.02, h - 0.035]) b.box(w, y < 0.2 ? 0.18 : 0.07, 0.05, STEEL, w / 2, y, 0); b.box(w - 0.1, h - 0.1, 0.012, W, w / 2, h / 2, 0, { m: 'glass' }); for (const k of [-1, 1]) b.box(0.03, 0.7, 0.03, BRASS, w - 0.12, 1.12, k * 0.06, { m: 'metal' });
-      for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; b.sph(0.085, i % 2 ? '#3f7a3f' : '#356a39', w / 2 + Math.cos(a) * 0.2, 1.68 + Math.sin(a) * 0.2, s * 0.05, { seg: 7 }); if (i % 3 === 0) b.sph(0.034, '#d94141', w / 2 + Math.cos(a) * 0.2, 1.68 + Math.sin(a) * 0.2, 0.13, { seg: 7 }); } b.box(0.16, 0.1, 0.03, '#d94141', w / 2, 1.46, 0.14); });
+      b.only('santa', () => { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; b.sph(0.085, i % 2 ? '#3f7a3f' : '#356a39', w / 2 + Math.cos(a) * 0.2, 1.68 + Math.sin(a) * 0.2, s * 0.05, { seg: 7 }); if (i % 3 === 0) b.sph(0.034, '#d94141', w / 2 + Math.cos(a) * 0.2, 1.68 + Math.sin(a) * 0.2, 0.13, { seg: 7 }); } b.box(0.16, 0.1, 0.03, '#d94141', w / 2, 1.46, 0.14); }); });
     b.done(hallG, { cast: true, mats: { glass: glassM } });
     // planters under the edge of the roof
     const p = batch(); for (const [x, w] of [[-14.55, 3.5], [-10.15, 3.1]]) p.at(x, 0, Z1 + 0.62, 0, () => A.planter(p, w, 0.4, 0.4, { seed: Math.round(w * 7), snowM: 'snow', snow: 0.45 })); p.at(X1 + 0.62, 0, 12.55, Q, () => A.planter(p, 2.7, 0.4, 0.4, { kind: 'grass', seed: 5 })); p.done(hallG, { cast: !lite });
@@ -77,9 +77,9 @@ export function buildAnnex({ scene, hallG, roof, HALL, LIFT, MAT, TEX, glassM, c
   const slab = (x0, x1, z0, z1) => b.box(x1 - x0, RH, z1 - z0, STEEL, (x0 + x1) / 2, RY + RH / 2, (z0 + z1) / 2); slab(RF.x0, S0, RF.z0, RF.z1); slab(S1, RF.x1, RF.z0, RF.z1); slab(S0, S1, RF.z0, T0); slab(S0, S1, T1, RF.z1);
   for (const y of [RY + 0.03, rt - 0.03]) { b.box(0.03, 0.06, RF.z1 - RF.z0 + 0.06, STEEL2, RF.x1 + 0.015, y, (RF.z0 + RF.z1) / 2); b.box(RF.x1 - RF.x0 + 0.06, 0.06, 0.03, STEEL2, (RF.x0 + RF.x1) / 2, y, RF.z1 + 0.015); }
   b.box(0.02, 0.045, RF.z1 - RF.z0 - 0.1, WARM, RF.x1 + 0.03, RY + 0.085, (RF.z0 + RF.z1) / 2, glow); b.box(RF.x1 - RF.x0 - 0.1, 0.045, 0.02, WARM, (RF.x0 + RF.x1) / 2, RY + 0.085, RF.z1 + 0.03, glow);        // a line of warm light all along the edge
-  // snow lying on the roof, thicker in some places, with soft edges
-  const lie = (x0, x1, z0, z1) => { b.rbox(x1 - x0, 0.17, z1 - z0, 0.075, SNOW, (x0 + x1) / 2, rt + 0.05, (z0 + z1) / 2, snow); }; lie(RF.x0 + 0.04, S0 - 0.12, RF.z0 + 0.04, RF.z1 - 0.05); lie(S1 + 0.12, RF.x1 - 0.05, RF.z0 + 0.04, RF.z1 - 0.05); lie(S0 - 0.3, S1 + 0.3, RF.z0 + 0.04, T0 - 0.12); lie(S0 - 0.3, S1 + 0.3, T1 + 0.12, RF.z1 - 0.05);
-  for (let i = 0; i < 26; i++) { const e = i % 4, x = e === 0 ? S1 + 0.5 + r() * 1.5 : e === 1 ? RF.x0 + 0.4 + r() * 1.1 : S0 + r() * (S1 - S0), z = e < 2 ? RF.z0 + 0.6 + r() * 10.6 : e === 2 ? RF.z0 + 0.4 + r() * 1 : T1 + 0.5 + r() * 1.4; b.sph(0.4, SNOW, x, rt + 0.1, z, { ...snow, s: [1 + r() * 0.9, 0.16 + r() * 0.12, 0.8 + r() * 0.8], seg: 12 }); }
+  // snow lying on the roof, thicker in some places, with soft edges. In the green garden there is a roof of moss and herbs instead
+  const lie = (x0, x1, z0, z1) => { b.rbox(x1 - x0, 0.17, z1 - z0, 0.075, SNOW, (x0 + x1) / 2, rt + 0.05, (z0 + z1) / 2, snow); b.rbox(x1 - x0 - 0.1, 0.12, z1 - z0 - 0.1, 0.05, '#6f9a45', (x0 + x1) / 2, rt + 0.03, (z0 + z1) / 2, { only: 'green' }); }; lie(RF.x0 + 0.04, S0 - 0.12, RF.z0 + 0.04, RF.z1 - 0.05); lie(S1 + 0.12, RF.x1 - 0.05, RF.z0 + 0.04, RF.z1 - 0.05); lie(S0 - 0.3, S1 + 0.3, RF.z0 + 0.04, T0 - 0.12); lie(S0 - 0.3, S1 + 0.3, T1 + 0.12, RF.z1 - 0.05);
+  for (let i = 0; i < 26; i++) { const e = i % 4, x = e === 0 ? S1 + 0.5 + r() * 1.5 : e === 1 ? RF.x0 + 0.4 + r() * 1.1 : S0 + r() * (S1 - S0), z = e < 2 ? RF.z0 + 0.6 + r() * 10.6 : e === 2 ? RF.z0 + 0.4 + r() * 1 : T1 + 0.5 + r() * 1.4; b.sph(0.4, SNOW, x, rt + 0.1, z, { ...snow, s: [1 + r() * 0.9, 0.16 + r() * 0.12, 0.8 + r() * 0.8], seg: 12 }); b.sph(0.34, ['#86ad52', '#5f8c3e', '#a9b85a', '#7d9f4c'][i % 4], x, rt + 0.06, z, { s: [1.2 + (i % 3) * 0.3, 0.2, 1], seg: 10, only: 'green' }); }
   // the skylight: a frame, wooden beams under it, steel bars and glass; a bit of snow is left in the corners
   for (const x of [S0 - 0.05, S1 + 0.05]) b.box(0.14, 0.32, T1 - T0 + 0.24, STEEL, x, rt + 0.12, (T0 + T1) / 2); for (const z of [T0 - 0.05, T1 + 0.05]) b.box(S1 - S0 + 0.24, 0.32, 0.14, STEEL, (S0 + S1) / 2, rt + 0.12, z);
   for (let i = 1; i < 4; i++) b.box(0.11, 0.28, T1 - T0, W, S0 + (S1 - S0) * i / 4, RY + 0.2, (T0 + T1) / 2, cedar);

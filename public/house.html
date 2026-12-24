@@ -22,11 +22,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
-<link rel="stylesheet" href="/house.css?v=25">
-<link rel="stylesheet" href="/play/play.css?v=25">
-<link rel="stylesheet" href="/banter.css?v=25">
-<link rel="stylesheet" href="/lounge.css?v=25">
-<link rel="stylesheet" href="/stargaze.css?v=25">
+<link rel="stylesheet" href="/house.css?v=26">
+<link rel="stylesheet" href="/play/play.css?v=26">
+<link rel="stylesheet" href="/banter.css?v=26">
+<link rel="stylesheet" href="/lounge.css?v=26">
+<link rel="stylesheet" href="/stargaze.css?v=26">
+<link rel="stylesheet" href="/night.css?v=26">
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
@@ -41,6 +42,7 @@
   <div class="brand"><span class="kicker">secret santa house <i id="net" title="connection"></i></span><b id="hudName"></b><span id="floorTag"></span></div>
   <div class="status">
     <span id="phaseChip" class="chip"></span>
+    <button id="nightChip" class="chip" hidden title="The games board"></button>
     <button id="coinChip" class="chip coins" hidden title="Your coins and the little shop"><i class="coin" aria-hidden="true"></i><b>0</b></button>
     <button id="gifteeChip" class="chip giftee" hidden title="Who am I buying for? (only you see it)"></button>
   </div>
@@ -103,7 +105,7 @@
 <section id="gate"><div id="gateCard" class="gate-card"><span class="kicker">a Secret Santa house</span><h1>Opening the door…</h1><p class="sub">Building the house…</p></div></section>
 
 <noscript><p class="noscript">This house needs JavaScript turned on.</p></noscript>
-<script src="/content.js?v=25"></script>
-<script type="module" src="/house.js?v=25"></script>
+<script src="/content.js?v=26"></script>
+<script type="module" src="/house.js?v=26"></script>
 </body>
 </html>

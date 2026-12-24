@@ -1,5 +1,5 @@
 // Murder Mystery on the phone: an evidence board. Everybody is pinned to it with what they wear, the cards hang below, and a red thread shows who a card fits.
-import { el, box, part, fill, talk, typeLine, listed } from './kit.js?v=25';
+import { el, box, part, fill, talk, typeLine, listed } from './kit.js?v=26';
 import { TRAITS, ROOMS, JOBS, QUESTIONS, CASES, fitsCard } from '../shared/murder.js';
 export const css = true;
 

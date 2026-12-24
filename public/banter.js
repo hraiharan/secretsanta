@@ -1,9 +1,9 @@
 // Vetti Pechu ("idle talk"): the silly chat of the people who are in a game together. It has nothing to do with the group chat of the house:
 // only who plays this round can open it, it is mostly ready-made lines (public/shared/banter.js), and it is empty again when the next round starts.
 // The server decides who gets what (talkers in src/games/tables.js). This file shows it, over the game panel as well as over the action games.
-import { el } from './ui.js?v=25';
-import { fill, part } from './play/kit.js?v=25';
-import { MOODS, NO_TYPING, MAX, linesFor, meaning } from './shared/banter.js?v=25';
+import { el } from './ui.js?v=26';
+import { fill, part } from './play/kit.js?v=26';
+import { MOODS, NO_TYPING, MAX, linesFor, meaning } from './shared/banter.js?v=26';
 
 // app: { send, face(slot, small), name(slot), my(), info, pub(id), ids, staged(), pop(), say(slot, text) }
 export function createBanter(app) {

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { SOLID } from './kit3d.js?v=25';
+import { SOLID } from './kit3d.js?v=26';
 
 export const STYLES = ['story', 'anime', 'clay', 'paper', 'doll'];
 const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, C = (c) => new THREE.Color(c);
@@ -218,7 +218,7 @@ export function buildPerson(cfg, { lite = false } = {}) {
   const cap = (q, col, tall) => { q.ring(0.97, 0.19, FUR, 0, 0, 0, [isAnime || paper ? 1.0 : 1.06, 1, 1.25]); q.tube(tall ? [[0, 0, 0], [0, 0.55, -0.02], [0.06, 1.15, -0.08], [0.3, 1.6, -0.08]] : [[0, 0, 0], [0.02, 0.45, -0.02], [0.2, 0.92, -0.05], [0.72, 1.08, 0], [1.12, 0.66, 0.05]], tall ? [0.98, 0.68, 0.34, 0.07] : [0.98, 0.78, 0.43, 0.22, 0.08], col, { n: 22, m: 26, ends: 0 }); q.ball(0.22, tall ? GOLD : FUR, ...(tall ? [0.33, 1.7, -0.08] : [1.16, 0.5, 0.06])); };
   if (elf) { const g = new THREE.Group(); g.position.set(0, 0.7 * h, -0.08 * h); g.rotation.set(-0.16, 0, -0.06); ears.add(g); const q = pile(g, h * (clay ? 1.12 : 1)); cap(q, c.top, true); q.done(); }
   b.done(); e.done();
-  hat.visible = false; { const k = hooded ? 0.56 : tropical ? 0.82 : clay ? 1.05 : 0.93; hat.position.set(hooded ? 0.04 * h : 0, (hooded ? 1.13 : tropical ? 0.9 : clay ? 0.76 : 0.7) * h, (hooded ? 0 : tropical ? -0.28 : -0.08) * h); hat.rotation.set(tropical ? -0.35 : -0.16, 0, -0.1); const q = pile(hat, h * k); if (!elf) cap(q, '#cf2a30', false); q.done(); }   // the host always wears one; everybody at the reveal
+  hat.visible = false; { const k = hooded ? 0.56 : tropical ? 0.82 : clay ? 1.05 : 0.93; hat.position.set(hooded ? 0.04 * h : 0, (hooded ? 1.13 : tropical ? 0.9 : clay ? 0.76 : 0.7) * h, (hooded ? 0 : tropical ? -0.28 : -0.08) * h); hat.rotation.set(tropical ? -0.35 : -0.16, 0, -0.1); hat.userData.r = h * k; const q = pile(hat, h * k); if (!elf) cap(q, '#cf2a30', false); q.done(); }   // the host always wears one; everybody at the reveal
   // sitY = how far the body moves down (or up) when sitting, so that everybody sits on the chair and not above it
   return { style, root, body, pelvis, spine, legs, arms, head, eyes, hairBack: ears, hat, noHat: elf, lines, tris, sitY: 0.44 - S.hip, wave: S.wave, headY: S.hip + 0.02 + S.hy, reach: S.fa };
 }

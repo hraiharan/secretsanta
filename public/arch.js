@@ -2,7 +2,7 @@
 // Every function puts parts into a batch (kit3d.js). Unless it says otherwise, a part stands on y = 0, is centred on x = 0 and looks
 // towards +z, so it can go anywhere with b.at(x, y, z, turn, () => part(b, …)).
 import * as THREE from 'three';
-import { addSkin, hasSkin } from './kit3d.js?v=25';
+import { addSkin, hasSkin } from './kit3d.js?v=26';
 
 const Q = Math.PI / 2, TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k, sat = (v) => Math.max(0, Math.min(1, v));
 export const STEEL = '#1c1d21', STEEL2 = '#303238', BRASS = '#d8a04a', CEDAR = '#b2723e', OAK = '#d6ae80', WALNUT = '#6f4329', EBONY = '#33241c', SNOW = '#f7fbff', CREAM = '#fff3df', WARM = '#ffdca4';
@@ -35,7 +35,7 @@ export function steelWindow(b, x0, x1, y0, y1, { cols = 3, rows = 2, th = 0.24, 
   for (const x of [x0 + 0.035, x1 - 0.035]) b.box(0.07, h, 0.11, c, x, cy, z); for (const y of [y0 + 0.035, y1 - 0.035]) b.box(w, 0.07, 0.11, c, cx, y, z);
   for (let i = 1; i < cols; i++) b.box(0.042, h, 0.08, c, x0 + w * i / cols, cy, z); const ys = low ? [y0 + low] : Array.from({ length: rows - 1 }, (_, i) => y0 + h * (i + 1) / rows); for (const y of ys) b.box(w, 0.042, 0.08, c, cx, y, z);
   if (sill) { b.box(w + 0.16, 0.06, th + 0.14, sill, cx, y0 - 0.02, -th / 2 + 0.08, { m: 'grain' }); }
-  if (snowy) { const r = dice(31 + Math.round(w * 100)); for (let i = 0; i < w / 0.28; i++) b.sph(0.13, SNOW, x0 + 0.12 + i * 0.28, y0 + 0.06, -th - 0.0, { s: [1.2, 0.35 + r() * 0.4, 0.3], seg: 8 }); }
+  if (snowy) { const r = dice(31 + Math.round(w * 100)); for (let i = 0; i < w / 0.28; i++) b.sph(0.13, SNOW, x0 + 0.12 + i * 0.28, y0 + 0.06, -th - 0.0, { s: [1.2, 0.35 + r() * 0.4, 0.3], seg: 8, only: 'snow' }); }
 }
 // the cut edge on top of a wall, a line of light under it, and a skirting board
 export function wallEdges(b, x0, x1, h, { th = 0.24, led = '', skirt = STEEL, cap = STEEL, inner = 0 } = {}) {
@@ -103,23 +103,23 @@ export function plant(b, x, z, s = 1, { kind = 'fig', c = '#e6ded0', seed = 5, y
 // a trough of black steel with a clipped hedge or little pines and snow lying on top
 export function planter(b, w, d = 0.44, h = 0.46, { kind = 'hedge', c = STEEL2, snow = 1, seed = 3, snowM = 'solid' } = {}) {
   const r = dice(seed * 104729 + 7); b.box(w, h, d, c, 0, h / 2, 0); for (const s of [-1, 1]) b.box(w + 0.02, 0.035, 0.035, tone(c, 1.18), 0, h - 0.01, s * (d / 2)); for (const s of [-1, 1]) b.box(0.035, 0.035, d + 0.02, tone(c, 1.18), s * w / 2, h - 0.01, 0); b.box(w - 0.05, 0.02, d - 0.05, '#4a3a2e', 0, h - 0.02, 0);
-  if (kind === 'hedge') { const n = Math.max(2, Math.round(w / 0.2)); for (let i = 0; i < n; i++) { const x = -w / 2 + 0.12 + i * (w - 0.24) / (n - 1), q = 0.17 + r() * 0.05; b.sph(q, LEAF[i % 4], x, h + 0.1 + r() * 0.05, (r() - 0.5) * 0.08, { s: [1, 0.95, 1.05], seg: 8 }); if (snow && r() < 0.8 * snow) b.sph(q * 0.78, SNOW, x + (r() - 0.5) * 0.05, h + 0.2 + q * 0.35, -0.03, { s: [1.1, 0.38, 1.05], seg: 8, m: snowM }); } }
+  if (kind === 'hedge') { const n = Math.max(2, Math.round(w / 0.2)); for (let i = 0; i < n; i++) { const x = -w / 2 + 0.12 + i * (w - 0.24) / (n - 1), q = 0.17 + r() * 0.05; b.sph(q, LEAF[i % 4], x, h + 0.1 + r() * 0.05, (r() - 0.5) * 0.08, { s: [1, 0.95, 1.05], seg: 8 }); if (snow && r() < 0.8 * snow) b.sph(q * 0.78, SNOW, x + (r() - 0.5) * 0.05, h + 0.2 + q * 0.35, -0.03, { s: [1.1, 0.38, 1.05], seg: 8, m: snowM, only: 'snow' }); } }
   else if (kind === 'pines') { const n = Math.max(1, Math.round(w / 0.62)); for (let i = 0; i < n; i++) smallPine(b, (i + 0.5) * w / n - w / 2, h - 0.03, (r() - 0.5) * 0.06, 0.62 + r() * 0.3, snowM); }
   else { const n = Math.round(w * 26); for (let i = 0; i < n; i++) { const x = (r() - 0.5) * (w - 0.12), z = (r() - 0.5) * (d - 0.14), k = 0.28 + r() * 0.34, l = (r() - 0.5) * 0.3; b.rod([x, h - 0.02, z], [x + l, h + k, z + (r() - 0.5) * 0.2], 0.012, ['#c9a56a', '#b48f58', '#dabf8a'][i % 3], { r2: 0.002, seg: 4 }); } }   // winter grass
 }
-export function smallPine(b, x, y, z, s = 1, snowM = 'solid') { b.at(x, y, z, 0, () => { b.cyl(0.05, 0.06, 0.2, '#5a4636', 0, 0.1, 0, { seg: 7 }); for (let i = 0; i < 4; i++) { const R = 0.4 - i * 0.085, h = 0.42 - i * 0.03, y0 = 0.3 + i * 0.27; b.cone(R, h, ['#2f5d3a', '#356843', '#2b5535', '#3a704a'][i], 0, y0, 0, { seg: 11 }); b.cone(R * 0.66, h * 0.4, SNOW, 0, y0 + h * 0.315, 0, { seg: 11, m: snowM }); } }, s); }
+export function smallPine(b, x, y, z, s = 1, snowM = 'solid') { b.at(x, y, z, 0, () => { b.cyl(0.05, 0.06, 0.2, '#5a4636', 0, 0.1, 0, { seg: 7 }); for (let i = 0; i < 4; i++) { const R = 0.4 - i * 0.085, h = 0.42 - i * 0.03, y0 = 0.3 + i * 0.27; b.cone(R, h, ['#2f5d3a', '#356843', '#2b5535', '#3a704a'][i], 0, y0, 0, { seg: 11 }); b.cone(R * 0.66, h * 0.4, SNOW, 0, y0 + h * 0.315, 0, { seg: 11, m: snowM, only: 'snow' }); } }, s); }
 
 // ───────── outside ─────────
 // a glass balustrade with black posts from a to b (both [x, z]) on height y; snowM = the name of the snow material
 export function glassRail(b, a, c, y = 0, { h = 0.95, snow = true, snowM = 'solid', step = 1.3 } = {}) {
   const len = Math.hypot(c[0] - a[0], c[1] - a[1]), n = Math.max(1, Math.round(len / step)), ry = -Math.atan2(c[1] - a[1], c[0] - a[0]); b.at((a[0] + c[0]) / 2, y, (a[1] + c[1]) / 2, ry, () => {
-    for (let i = 0; i <= n; i++) b.box(0.045, h, 0.045, STEEL, -len / 2 + i * len / n, h / 2, 0); b.box(len + 0.045, 0.04, 0.07, STEEL, 0, h, 0); b.box(len, 0.035, 0.035, STEEL, 0, 0.09, 0); b.box(len, h - 0.14, 0.014, '#ffffff', 0, h / 2 + 0.05, 0, { m: 'glass' }); if (snow) b.rbox(len + 0.05, 0.06, 0.11, 0.025, SNOW, 0, h + 0.045, 0, { m: snowM });
+    for (let i = 0; i <= n; i++) b.box(0.045, h, 0.045, STEEL, -len / 2 + i * len / n, h / 2, 0); b.box(len + 0.045, 0.04, 0.07, STEEL, 0, h, 0); b.box(len, 0.035, 0.035, STEEL, 0, 0.09, 0); b.box(len, h - 0.14, 0.014, '#ffffff', 0, h / 2 + 0.05, 0, { m: 'glass' }); if (snow) b.rbox(len + 0.05, 0.06, 0.11, 0.025, SNOW, 0, h + 0.045, 0, { m: snowM, only: 'snow' });
   });
 }
 // a flat roof on posts made of slats, with snow lying on it. w along x, d along z
 export function pergola(b, w, d, h, { slats = Math.round(w / 0.22), c = STEEL, wood = CEDAR, snowM = 'solid', posts = [[-1, -1], [1, -1], [1, 1], [-1, 1]], snow = 0.6 } = {}) {
   for (const [i, j] of posts) b.box(0.09, h, 0.09, c, i * (w / 2 - 0.05), h / 2, j * (d / 2 - 0.05)); for (const s of [-1, 1]) { b.box(w, 0.16, 0.08, c, 0, h + 0.02, s * (d / 2 - 0.04)); b.box(0.08, 0.16, d, c, s * (w / 2 - 0.04), h + 0.02, 0); }
-  const r = dice(99); for (let i = 0; i < slats; i++) { const x = -w / 2 + (i + 0.5) * w / slats; b.box(0.05, 0.13, d - 0.1, wood, x, h + 0.02, 0, { m: 'grain' }); if (snow && r() < snow) { const l = d * (0.35 + r() * 0.55); b.rbox(0.09, 0.05, l, 0.02, SNOW, x, h + 0.11, (r() - 0.5) * (d - l), { m: snowM }); } }
+  const r = dice(99); for (let i = 0; i < slats; i++) { const x = -w / 2 + (i + 0.5) * w / slats; b.box(0.05, 0.13, d - 0.1, wood, x, h + 0.02, 0, { m: 'grain' }); if (snow && r() < snow) { const l = d * (0.35 + r() * 0.55); b.rbox(0.09, 0.05, l, 0.02, SNOW, x, h + 0.11, (r() - 0.5) * (d - l), { m: snowM, only: 'snow' }); } }
 }
 // a string of warm bulbs from a to c (both [x, y, z])
 export function festoon(b, a, c, sag, n, col = '#ffdf9e') { let last = a; for (let i = 1; i <= n; i++) { const k = i / n, p = [mix(a[0], c[0], k), mix(a[1], c[1], k) - Math.sin(k * Math.PI) * sag, mix(a[2], c[2], k)]; b.rod(last, p, 0.008, '#17181b', { seg: 4 }); if (i < n) { b.cyl(0.018, 0.018, 0.035, '#17181b', p[0], p[1] - 0.03, p[2], { seg: 6 }); b.sph(0.045, Array.isArray(col) ? col[i % col.length] : col, p[0], p[1] - 0.075, p[2], { m: 'glow', s: [1, 1.25, 1], seg: 8 }); } last = p; } }

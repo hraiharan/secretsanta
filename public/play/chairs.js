@@ -1,8 +1,8 @@
 // Musical Chairs on the phone: a round carpet that turns while the band plays, a rope round the chairs, and one chair too few.
 // The server stops the music (nobody knows when) and gives a chair to the first one who reaches it. This file plays the tune, too.
-import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=25';
-import { shoving } from './action.js?v=25';
-import { listed } from './kit.js?v=25';
+import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=26';
+import { shoving } from './action.js?v=26';
+import { listed } from './kit.js?v=26';
 export const stage = true;
 const PI = Math.PI, TURN = 0.42, CLOTH = ['#d3322f', '#2f8a4e', '#f0a51e', '#3f7fd0', '#8a4fc0', '#e0608a', '#1f8f95', '#c9702a', '#5a6fd0'];
 

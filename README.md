@@ -1,6 +1,6 @@
 # Secret Santa House
 
-A playable Secret Santa game: a snowy two-storey house built in code (Three.js), where up to 10 friends walk around as
+A playable Secret Santa game, and a house for playing games with friends all year: a snowy two-storey house built in code (Three.js), where up to 10 friends walk around as
 little characters. The host signs in with Google, builds a house and shares one link. Everyone picks or designs a
 character, chats on the garden bench, writes a wishlist on their stocking, and leaves hints and tasks for their giftee in
 the house or the garden (up to 3 tasks each, hints have no limit). A poster board in the garden lists them all. The host presses **Draw names**; each person secretly gets one giftee. On reveal day night falls, the tree lights
@@ -37,6 +37,18 @@ same time dance to the same beat.
 **New Year's Eve:** a clock on the rooftop (floor 8) counts down, and at midnight in the host's time zone there are three minutes of
 fireworks. Put `?newyear=40` behind the link of a house to see it 40 seconds from now, only on your own screen.
 
+## Two kinds of house
+When you build a house you choose **Secret Santa** or **Games with friends**. A games house has no draw, wishlists, budget, dates
+or Santa mail. It is for playing, all year round, and new people can join at any time (up to 10).
+
+- **Changing a house:** 🏠 → Host controls → **Turn into a games house** (or back into a Secret Santa house). It asks first.
+  People, characters, PINs, coins, wins and chat stay. Wishlists, budget and dates are only hidden. This doesn't work while names
+  are drawn: reveal or cancel the draw first. After a reveal, the list of who had whom and the old Santa mail are deleted.
+- **Two looks:** snowy without Christmas, or a green summer garden. The host switches in the settings, and everybody in the
+  garden sees the snow melt or come back. In the green garden you throw water balloons instead of snowballs.
+- **Game night:** the host picks 2 to 8 games or presses **Surprise me**, and everybody is called to one game after the other. A
+  win gives 3 points, playing to the end gives 1. The champion gets a crown, fireworks and a place on the trophy shelf.
+
 The birthday game this came from is kept in `versions/birthday-final/`.
 
 ## How it works
@@ -49,6 +61,11 @@ The birthday game this came from is kept in `versions/birthday-final/`.
   runs them, saves each table and sends every player only what they may see. In turn games a turn lasts 45 seconds (12 if
   that person is offline). In the action games a phone moves its own player and sends the position as a small fast message;
   the house checks what matters (hits, goals, points). Code that phones and server share is in `public/shared/`.
+- **Game night** (`src/night.js`) is plain rules too: which games, whose turn it is, the points. The house counts a round where it
+  also pays the coins, so a new game takes part by itself. The screens are in `public/night.js`.
+- **The looks of a games house** (`public/looks.js`) are the same house with parts shown, hidden and recoloured. A part that belongs
+  to one kind or look gets `{ only: 'santa' | 'play' | 'snow' | 'green' }` in `kit3d.js`, and a snow material gets
+  `userData.snow = true`. `garden.js` grows the grass, trees and flowers, and `thaw.js` melts the snow in patches.
 - **A new game** needs `src/games/ID.js` (rules), `public/play/ID.js` (screen), `test/play/ID.mjs` (checks and a simulated
   player), one line in `src/games/tables.js`, an entry in `public/content.js` and two or three lines for the talk in `public/shared/banter.js`. Its files only load when somebody opens it.
 - **The buildings** are made in code, without model files. `public/arch.js` has the parts (steel frames, glass, sofas, lamps, plants),
@@ -66,7 +83,8 @@ The birthday game this came from is kept in `versions/birthday-final/`.
   the guest chooses their own. The others see that the host did this.
 - **Deleting a house**: the host presses **Delete** next to it on the home page and confirms. Everything in it is gone for good,
   everybody inside is told, and the invite link stops working.
-- **A shared link** shows a picture (`public/invite.jpg`), the name of the house, the budget and the day. The Worker writes these
+- **A shared link** shows a picture (`public/invite.jpg`, or `invite-games.jpg` and `invite-garden.jpg` for games houses), the name
+  of the house, the budget and the day. The Worker writes these
   into the page (`preview` in `src/worker.js`).
 - **The "How it works" film** (`public/how-it-works.mp4`) is on the home page, on the sign-in screen and in the house panel. The
   Worker sends it in pieces, because iPhones only play a film that comes like that.

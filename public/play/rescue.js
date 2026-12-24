@@ -1,9 +1,9 @@
 // Snowman Rescue on the phone: run with one thumb, one button for everything else. Small things are picked up by touching them, balls are rolled
 // in the deep snow and grow, and whatever you bring to the ring in the middle jumps onto the snowman by itself.
 // Sledge, wind, sun and raven follow the shared clock and the seed, so they are in the same place on every phone without a single message.
-import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=25';
-import { solid } from './action.js?v=25';
-import { el } from './kit.js?v=25';
+import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=26';
+import { solid } from './action.js?v=26';
+import { el } from './kit.js?v=26';
 import * as S from '../shared/rescue.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

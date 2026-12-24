@@ -2,10 +2,10 @@
 // and the tower on its left. Its ground floor is the common room (lounge.js), where the lift is.
 // Built in code like the house. house.js passes in its helpers and walk-map functions and calls update() every frame.
 import * as THREE from 'three';
-import { liftPortal } from './kit3d.js?v=25';
-import { buildLounge } from './lounge.js?v=25';
-import { buildAnnex, buildShell } from './annex.js?v=25';
-import { buildStatue, STATUE } from './statue.js?v=25';
+import { liftPortal } from './kit3d.js?v=26';
+import { buildLounge } from './lounge.js?v=26';
+import { buildAnnex, buildShell } from './annex.js?v=26';
+import { buildStatue, STATUE } from './statue.js?v=26';
 
 export const FC = { x: -1, z: 16 };                                    // fountain + plaza centre
 export const PLAZA_R = 5.6;
@@ -68,7 +68,7 @@ export function buildPlaza(k) {
   });
   const lieM = new THREE.MeshStandardMaterial({ map: lieTex, transparent: true, opacity: 0, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   const lie = new THREE.Mesh(new THREE.CircleGeometry(PLAZA_R - 0.05, 60), lieM); lie.rotation.x = -Math.PI / 2; lie.position.set(FC.x, 0.016, FC.z); lie.receiveShadow = true; lie.renderOrder = -0.6; scene.add(lie);
-  snowMats.push(lieM); freshMats.push(lieM);
+  snowMats.push(lieM); freshMats.push(lieM); lieM.userData.snow = true;
 
   // ───────── the fountain ─────────
   const fountainG = new THREE.Group(); fountainG.position.set(FC.x, 0, FC.z); scene.add(fountainG);
@@ -242,7 +242,7 @@ export function buildPlaza(k) {
   }
 
   return {
-    fountainG, statueG, hallG, hallRoofG, benchGroups, benchSeats, lounge, coin, update, portal, fireLight, cab: annex.call,
+    stone: [paveM, pathM], fountainG, statueG, hallG, hallRoofG, benchGroups, benchSeats, lounge, coin, update, portal, fireLight, cab: annex.call,
     inHall: (x, z, m = 0) => x > X0 - m && x < X1 + m && z > Z0 - m && z < Z1 + m,
     onPlaza: (x, z) => Math.hypot(x - FC.x, z - FC.z) < PLAZA_R + 0.3 || Math.hypot(x - STATUE.x, z - STATUE.z) < STATUE.apron || (z > 9.1 && z < 11 && Math.abs(x + 1) < 1.2) || (x > X1 && x < -6 && Math.abs(z - zc) < 1.2),
   };

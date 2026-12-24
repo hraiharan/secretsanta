@@ -7,23 +7,25 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { createUI } from './ui.js?v=25';
-import { buildPlaza, HALL, LIFT, FC, PLAZA_R } from './plaza.js?v=25';
-import { roofAt } from './annex.js?v=25';
-import { STATUE, HAIL } from './statue.js?v=25';
-import { createGames } from './games.js?v=25';
-import { createTabletop } from './tabletop.js?v=25';
-import { DRINKS, mug as mugShape } from './lounge.js?v=25';
-import { createLoungeUI } from './lounge-ui.js?v=25';
-import { createLift } from './lift.js?v=25';
-import { createFlair } from './flair.js?v=25';
-import { createStargaze, buildDeck, toWorld, DECK, POSTS } from './stargaze.js?v=25';
-import { bakeChar, batch, dispose } from './kit3d.js?v=25';
-import { buildPerson } from './people.js?v=25';
-import { buildCamp, inCampLand, onCamp, CAMP } from './camp.js?v=25';
-import { createMoves } from './moves.js?v=25';
-import { SHOP } from './shared/shop.js?v=25';
-import { createNewYear } from './newyear.js?v=25';
+import { createUI } from './ui.js?v=26';
+import { buildPlaza, HALL, LIFT, FC, PLAZA_R } from './plaza.js?v=26';
+import { roofAt } from './annex.js?v=26';
+import { STATUE, HAIL } from './statue.js?v=26';
+import { createGames } from './games.js?v=26';
+import { createTabletop } from './tabletop.js?v=26';
+import { DRINKS, mug as mugShape } from './lounge.js?v=26';
+import { createLoungeUI } from './lounge-ui.js?v=26';
+import { createLift } from './lift.js?v=26';
+import { createFlair } from './flair.js?v=26';
+import { createStargaze, buildDeck, toWorld, DECK, POSTS } from './stargaze.js?v=26';
+import { bakeChar, batch, dispose } from './kit3d.js?v=26';
+import { buildPerson } from './people.js?v=26';
+import { buildCamp, inCampLand, onCamp, CAMP } from './camp.js?v=26';
+import { createMoves } from './moves.js?v=26';
+import { SHOP } from './shared/shop.js?v=26';
+import { createNewYear } from './newyear.js?v=26';
+import { createLooks } from './looks.js?v=26';
+import { createGameNight } from './night.js?v=26';
 const C = window.SANTA;
 const $ = (s) => document.querySelector(s);
 let HOUSE_NAME = 'our house';
@@ -58,6 +60,18 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// ───────────────────────── shared state (filled from the server) ─────────────────────────
+const S = {
+  code: (location.pathname.match(/^\/h\/([a-z0-9]{6,12})/) || [])[1] || new URLSearchParams(location.search).get('h') || '',
+  me: null, room: null, members: new Map(), chat: [], mail: { giftee: [], santa: [] }, giftee: null, drops: new Map(), tasks: { set: 0, max: 3 }, pairs: null,
+  unread: { chat: 0, mail: 0 },
+};
+// what kind of house this is: Secret Santa, or a house just for playing (then it can also be a green one)
+let gateRoom = null;                                       // what the entry card knows, before you are inside
+const houseNow = () => S.room || gateRoom, isGames = () => houseNow()?.kind === 'games', isGreen = () => isGames() && houseNow().look === 'green';
+const memberOf = (slot) => S.members.get(slot);
+const nameOf = (slot) => memberOf(slot)?.name || 'someone';
 
 const scene = new THREE.Scene();
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -212,6 +226,8 @@ const MAT = {
   trunk: mat('#5a4636', { roughness: 0.9 }),
   snow: mat('#f7fafc', { roughness: 0.92 }),
 };
+MAT.snow.userData.snow = true;             // whatever is marked as snow (and every copy of it) goes away in the green garden, see looks.js
+MAT.heap = MAT.snow.clone(); MAT.heap.userData.heap = true;   // the same snow, in heaps on the ground: they sink when it melts (thaw.js)
 const woodM = (rx, ry) => mat('#ffffff', { map: tiled(TEX.wood, rx, ry), roughness: 0.6 });
 const floorM = (tex, rx, ry, color = '#ffffff') => mat(color, { map: tiled(tex, rx, ry), roughness: 0.55 });
 const glassM = new THREE.MeshPhysicalMaterial({ color: '#b6ccd6', transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.1, depthWrite: false });
@@ -248,7 +264,7 @@ const frostTex = canvasTex(256, 320, (g, w, h) => {
 });
 frostTex.wrapS = THREE.RepeatWrapping;
 const frostM = new THREE.MeshBasicMaterial({ map: frostTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, color: '#eef6ff' });
-frostM.userData.baseOp = 0;
+frostM.userData.baseOp = 0; frostM.userData.snow = true; frostM.userData.melts = false;            // (it fades in updateFrost)
 
 // glass wall between two points (axis-aligned), with black mullions
 function glassWall(x0, x1, z0, z1, y0, y1, p) {
@@ -350,9 +366,11 @@ const MOUND = moundGeometry();
 
 const plateTop = mat('#ffffff', { map: plateTex, roughness: 0.95 });
 // Snow-white sides: the plate's top stands 2 cm above the snow field, and a dark edge there flickered as a dotted line.
-const plate = new THREE.Mesh(new THREE.BoxGeometry(2 * PL, 0.6, 2 * PL), [MAT.snow, MAT.snow, plateTop, MAT.snow, MAT.snow, MAT.snow]);
+const plateSide = mat('#f7fafc', { roughness: 0.92, map: canvasTex(4, 4, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); }) });
+const plate = new THREE.Mesh(new THREE.BoxGeometry(2 * PL, 0.6, 2 * PL), [plateSide, plateSide, plateTop, plateSide, plateSide, plateSide]);
 plate.position.y = -0.3; plate.receiveShadow = true; scene.add(plate);
-const snowMats = [];                     // snow surfaces: tinted moonlit blue at night and warm at sunset (see the loop)
+const snowMats = [plateSide];            // snow surfaces: tinted moonlit blue at night and warm at sunset (see the loop)
+const LAND = { top: plateTop, side: plateSide };   // the ground and the woods, for the green garden (garden.js)
 buildSnowField();
 
 // The house stands in a wide snowy field: soft snow that fades into the sky far away, snowy pines and drifts,
@@ -376,7 +394,7 @@ function buildSnowField() {
   });
   fade.colorSpace = THREE.NoColorSpace;
   const fieldMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: snowTex, alphaMap: fade, transparent: true, roughness: 0.95 });
-  snowMats.push(fieldMat, plateTop, MAT.snow);
+  snowMats.push(fieldMat, plateTop, MAT.snow, MAT.heap);
   const field = new THREE.Mesh(new THREE.CircleGeometry(FIELD_R, 72), fieldMat);
   field.rotation.x = -Math.PI / 2; field.position.set(CX, -0.02, CZ); field.receiveShadow = true; field.renderOrder = -1; scene.add(field);
   const solidR = FIELD_R * SOLID - 2;
@@ -401,7 +419,8 @@ function buildSnowField() {
     if (spots.some(p => Math.hypot(p[0] - x, p[1] - z) < 2.4)) continue;
     spots.push([x, z, 0.8 + r() * 1.1, r() * 6.28]);
   }
-  const pine = new THREE.InstancedMesh(pineGeo, pineGreen, spots.length), cap = new THREE.InstancedMesh(capGeo, MAT.snow, spots.length), trunk = new THREE.InstancedMesh(trunkGeo, MAT.trunk, spots.length);
+  LAND.field = fieldMat; LAND.spots = spots;
+  const pine = LAND.pine = new THREE.InstancedMesh(pineGeo, pineGreen, spots.length), cap = new THREE.InstancedMesh(capGeo, MAT.snow, spots.length), trunk = LAND.trunk = new THREE.InstancedMesh(trunkGeo, MAT.trunk, spots.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = V();
   for (const p of spots) if (p[0] > -17.6 && p[0] < -9.4 && p[1] > 2.6 && p[1] < 11 || Math.hypot(p[0] - STAR.x, p[1] - STAR.z) < 4.6 || p[0] > -12 && p[0] < -7 && Math.abs(p[1] - STAR.z) < 2.4 || inCampLand(p[0], p[1])) p[2] = 0.001;                   // the games tower and the bonfire camp stand here
   spots.forEach(([x, z, s, rot], i) => {
@@ -411,7 +430,7 @@ function buildSnowField() {
   for (const o of [pine, cap, trunk]) { o.receiveShadow = true; scene.add(o); }
 
   // soft snow drifts
-  const drifts = new THREE.InstancedMesh(MOUND, MAT.snow, 36);
+  const drifts = new THREE.InstancedMesh(MOUND, MAT.heap, 36);
   for (let i = 0; i < 36; i++) {
     let x, z; do { const a = r() * 6.28, d = 11 + r() * 30; x = Math.cos(a) * d; z = Math.sin(a) * d; } while (Math.max(Math.abs(x), Math.abs(z)) < PL + 1.4 || !inField(x, z) || plazaLand(x, z));
     const w = 0.8 + r() * 2.2; m4.compose(V(x, -0.035, z), q.setFromAxisAngle(UP, r() * 6.28), sc.set(w * 1.15, 0.26 + r() * 0.38, w * 1.15 * (0.5 + r() * 0.5))); if (inCampLand(x, z)) m4.makeScale(0, 0, 0); drifts.setMatrixAt(i, m4);
@@ -435,8 +454,8 @@ function buildSnowField() {
   rail(-E, GAP[0], E - 0.03, E + 0.03); rail(GAP[1], E, E - 0.03, E + 0.03);
 
   // a snowman waiting by the gate
-  const sm = new THREE.Group(); sm.position.set(3.0, 0, PL + 1.5); sm.rotation.y = 0.5; scene.add(sm);
-  sph(0.55, MAT.snow, 0, 0.45, 0, sm); sph(0.4, MAT.snow, 0, 1.15, 0, sm); sph(0.28, MAT.snow, 0, 1.68, 0, sm);
+  const sm = new THREE.Group(); sm.position.set(3.0, 0, PL + 1.5); sm.rotation.y = 0.5; sm.userData.only = 'snow'; scene.add(sm);
+  LAND.snowman = sm; const smM = mat('#f7fafc', { roughness: 0.92 }); snowMats.push(smM); sph(0.55, smM, 0, 0.45, 0, sm); sph(0.4, smM, 0, 1.15, 0, sm); sph(0.28, smM, 0, 1.68, 0, sm);
   const coal = mat('#222', { roughness: 0.6 }), carrot = mat('#f07c22', { roughness: 0.6 }), scarf = mat('#d94141', { roughness: 0.9 });
   for (const sx of [-0.1, 0.1]) sph(0.035, coal, sx, 1.74, 0.25, sm, 8);
   for (const y of [0.95, 1.15, 1.35]) sph(0.04, coal, 0, y, 0.39, sm, 8);
@@ -454,7 +473,7 @@ const snowParam = parseFloat(new URLSearchParams(location.search).get('snow'));
 let snowDepth = -1, snowDepthShown = 0;
 function snowDepthNow() {
   if (snowParam >= 0 && snowParam <= 1) return snowParam;
-  const ex = S.room?.exchangeAt;
+  const ex = !isGames() && S.room?.exchangeAt;
   if (ex) { const days = (new Date(ex.length === 10 ? ex + 'T00:00' : ex) - Date.now()) / 86400000; return clamp(1 - days / 24, 0.12, 1); }
   const d = new Date(); return d.getMonth() === 11 ? clamp(d.getDate() / 25, 0.12, 1) : d.getMonth() < 2 ? 0.8 : 0.2;
 }
@@ -470,7 +489,7 @@ const freshSnow = (() => {
     g.filter = 'none'; g.globalCompositeOperation = 'source-over';
   });
   const m = new THREE.MeshStandardMaterial({ color: '#ffffff', map: tex, transparent: true, opacity: 0, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
-  snowMats.push(m);                                                       // moonlit / sunset tint like the rest of the snow
+  snowMats.push(m); m.userData.snow = true;                               // moonlit / sunset tint like the rest of the snow
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2 * PL - 0.1, 2 * PL - 0.1), m);
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.003; mesh.receiveShadow = true; mesh.renderOrder = -0.6; scene.add(mesh);
   return m;
@@ -497,7 +516,7 @@ const pileSpots = [];   // [x, z, width, depth, height-ish, yaw]
     const R = PLAZA_R + 0.3 + r() * 0.25; pileSpots.push([FC.x + Math.cos(a) * R, FC.z + Math.sin(a) * R, 0.6 + r() * 0.6, 0.4 + r() * 0.25, 0.6 + r() * 0.8, Math.atan2(-Math.cos(a), -Math.sin(a))]);
   }
 }
-const piles = new THREE.InstancedMesh(MOUND, MAT.snow, pileSpots.length);
+const piles = new THREE.InstancedMesh(MOUND, MAT.heap, pileSpots.length);
 piles.receiveShadow = true; piles.castShadow = false; scene.add(piles);
 function layoutPiles(k) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -619,7 +638,7 @@ cyl(0.2, 0.2, UFH - 0.4 - GFH, MAT.trim, 3.0, (UFH - 0.4 + GFH) / 2, 0.1); ob(0,
 // It stands against the storage block, right under the brick chimney on the roof.
 const FIRE = V(2.25, GFH, -4.0);                     // the middle of the fire, on the hearth
 const fireG = new THREE.Group(); scene.add(fireG);
-const flames = [], FIRE_SEATS = [];
+const flames = [], FIRE_SEATS = [], garlandG = new THREE.Group();
 {
   const stoneTex = canvasTex(256, 256, (g, W) => {
     g.fillStyle = '#8f8a84'; g.fillRect(0, 0, W, W);
@@ -641,8 +660,8 @@ const flames = [], FIRE_SEATS = [];
   const oak = mat('#8a5a3a', { map: tiled(TEX.wood, 1, 0.25), roughness: 0.6 });
   bx(1.42, 3.08, GFH + 1.24, GFH + 1.33, ZB, -3.68, oak, p);                                  // mantel shelf
   // on the mantel: a pine garland with red berries, and two candles
-  const pineM = mat('#2f6b45', { roughness: 0.9 }), berry = mat('#c62f2f', { roughness: 0.4 });
-  for (let i = 0; i < 13; i++) { const x = 1.5 + i * 0.13, s = sph(0.07, pineM, x, GFH + 1.31 - Math.sin(i / 12 * Math.PI) * 0.12, -3.69, p, 8); s.scale.set(1.2, 0.8, 0.8); if (i % 3 === 1) sph(0.025, berry, x + 0.03, GFH + 1.27 - Math.sin(i / 12 * Math.PI) * 0.12, -3.63, p, 6); }
+  const pineM = mat('#2f6b45', { roughness: 0.9 }), berry = mat('#c62f2f', { roughness: 0.4 }); p.add(garlandG);
+  for (let i = 0; i < 13; i++) { const x = 1.5 + i * 0.13, s = sph(0.07, pineM, x, GFH + 1.31 - Math.sin(i / 12 * Math.PI) * 0.12, -3.69, garlandG, 8); s.scale.set(1.2, 0.8, 0.8); if (i % 3 === 1) sph(0.025, berry, x + 0.03, GFH + 1.27 - Math.sin(i / 12 * Math.PI) * 0.12, -3.63, garlandG, 6); }
   for (const x of [1.62, 2.88]) { cyl(0.035, 0.035, 0.2, mat('#fbf5e6', { roughness: 0.6 }), x, GFH + 1.43, -3.92, p, 12); const f = sph(0.022, glowM('#ffc46b'), x, GFH + 1.56, -3.92, p, 8); f.scale.y = 1.7; f.castShadow = false; flames.push({ m: f, candle: true, ph: rnd() * 6 }); }
   // logs, and the flames on them
   const logM = mat('#5a3b28', { roughness: 0.95 }), cut = mat('#c89b6a', { roughness: 0.9 });
@@ -730,7 +749,8 @@ function drawTV(t) {
     tvTex.needsUpdate = true; return;
   }
   const k0 = (Math.sin(t * 0.4) + 1) / 2, gr = g.createLinearGradient(0, 0, w, h);
-  gr.addColorStop(0, `hsl(${lerp(355, 140, k0)},62%,${lerp(46, 34, k0)}%)`); gr.addColorStop(1, `hsl(${lerp(140, 355, k0)},58%,${lerp(28, 36, k0)}%)`);
+  const [hueA, hueB] = isGames() ? [205, 320] : [355, 140];
+  gr.addColorStop(0, `hsl(${lerp(hueA, hueB, k0)},62%,${lerp(46, 34, k0)}%)`); gr.addColorStop(1, `hsl(${lerp(hueB, hueA, k0)},58%,${lerp(28, 36, k0)}%)`);
   g.fillStyle = gr; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 26; i++) {
     const x = (i * 97 + t * 40 * (1 + i % 3)) % (w + 20) - 10, y = (i * 53 + Math.sin(t + i) * 20 + 300) % h;
@@ -853,7 +873,7 @@ function updateMugs(dt) {
 // frost on the glass: grows in as the night gets cold, clears in the day
 let frostK = 0;
 function updateFrost(dt) {
-  const want = clamp((night - 0.35) / 0.5, 0, 1) * 0.85;
+  const want = clamp((night - 0.35) / 0.5, 0, 1) * 0.85 * clamp(1 - looks.thawed() * 3, 0, 1);
   if (Math.abs(want - frostK) < 0.002 && frostM.userData.baseOp === frostK) return;
   frostK = lerp(frostK, want, Math.min(1, dt * 0.6));
   frostM.opacity = frostM.userData.baseOp = frostK;
@@ -931,7 +951,7 @@ const blooms = [];
 let bloomTarget = 0, bloom = 0;
 
 // ───────────────────────── upper floor (fades when you're downstairs under it) ─────────────────────────
-const upperG = new THREE.Group(); scene.add(upperG);
+const upperG = new THREE.Group(); scene.add(upperG); let upperFade = null;      // (filled further down, when everything upstairs is there)
 const roofG = new THREE.Group(); scene.add(roofG);
 {
   const U = UFH, S = U - 0.4, p = upperG;
@@ -1015,9 +1035,9 @@ const roofG = new THREE.Group(); scene.add(roofG);
 const starG = new THREE.Group(); scene.add(starG);
 {
   const b = batch(), Y = STAR.y, W = '#9a6a45', D = '#1c1d21', D2 = '#303238', SN = '#f4f8fc', n = 11, run = -7.5 - STAR.x1; b.at(STAR.x, Y, STAR.z, DECK.turn, () => buildDeck(b));
-  for (let i = 0; i < n; i++) { const x = -7.5 - (i + 0.5) * run / n, y = UFH + (i + 1) * (Y - UFH) / n; b.box(run / n + 0.05, 0.055, STAR.z1 - STAR.z0, i % 2 ? W : '#a8764e', x, y - 0.03, STAR.z); for (const k of [-1, 1]) b.box(run / n, 0.03, 0.14, SN, x, y + 0.008, STAR.z + k * 0.56); }
-  for (const z of [STAR.z0, STAR.z1]) { b.rod([-7.42, UFH - 0.12, z], [STAR.x1 + 0.05, Y - 0.14, z], 0.07, D); const up = (k, h) => [-7.5 - k * run, UFH + k * (Y - UFH) + h, z]; for (const k of [0, 0.34, 0.67]) b.rod(up(k, 0), up(k, 0.93), 0.028, D); b.rod(up(0, 0.93), up(0.97, 0.93), 0.034, D); b.rod(up(0, 0.972), up(0.97, 0.972), 0.03, SN); for (const v of [0.22, 0.46, 0.7]) b.rod(up(0, v), up(0.97, v), 0.012, D2); }
-  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3, a2 = (i + 1) / 7 * Math.PI * 2 + 0.3, q = (a, r, y) => [STAR.x + Math.cos(a) * r, y, STAR.z + Math.sin(a) * r]; b.rod(q(a, 2.2, -0.1), q(a, 2.2, Y - 0.2), 0.075, D, { seg: 12 }); for (const [u, v] of [[0.25, Y - 0.35], [Y - 0.35, 0.25]]) b.rod(q(a, 2.2, u), q(a2, 2.2, v), 0.02, D2, { seg: 6 }); b.rod(q(a, 2.2, Y - 0.34), q(a2, 2.2, Y - 0.34), 0.06, D); b.sph(0.36, SN, ...q(a, 2.2, 0.02), { s: [1, 0.4, 1], seg: 10 }); }
+  for (let i = 0; i < n; i++) { const x = -7.5 - (i + 0.5) * run / n, y = UFH + (i + 1) * (Y - UFH) / n; b.box(run / n + 0.05, 0.055, STAR.z1 - STAR.z0, i % 2 ? W : '#a8764e', x, y - 0.03, STAR.z); for (const k of [-1, 1]) b.box(run / n, 0.03, 0.14, SN, x, y + 0.008, STAR.z + k * 0.56, { only: 'snow' }); }
+  for (const z of [STAR.z0, STAR.z1]) { b.rod([-7.42, UFH - 0.12, z], [STAR.x1 + 0.05, Y - 0.14, z], 0.07, D); const up = (k, h) => [-7.5 - k * run, UFH + k * (Y - UFH) + h, z]; for (const k of [0, 0.34, 0.67]) b.rod(up(k, 0), up(k, 0.93), 0.028, D); b.rod(up(0, 0.93), up(0.97, 0.93), 0.034, D); b.rod(up(0, 0.972), up(0.97, 0.972), 0.03, SN, { only: 'snow' }); for (const v of [0.22, 0.46, 0.7]) b.rod(up(0, v), up(0.97, v), 0.012, D2); }
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3, a2 = (i + 1) / 7 * Math.PI * 2 + 0.3, q = (a, r, y) => [STAR.x + Math.cos(a) * r, y, STAR.z + Math.sin(a) * r]; b.rod(q(a, 2.2, -0.1), q(a, 2.2, Y - 0.2), 0.075, D, { seg: 12 }); for (const [u, v] of [[0.25, Y - 0.35], [Y - 0.35, 0.25]]) b.rod(q(a, 2.2, u), q(a2, 2.2, v), 0.02, D2, { seg: 6 }); b.rod(q(a, 2.2, Y - 0.34), q(a2, 2.2, Y - 0.34), 0.06, D); b.sph(0.36, SN, ...q(a, 2.2, 0.02), { s: [1, 0.4, 1], seg: 10, only: 'snow' }); }
   b.rod([-9.0, 0, STAR.z0], [-9.0, UFH + 1.0, STAR.z0], 0.06, D); b.rod([-9.0, 0, STAR.z1], [-9.0, UFH + 1.0, STAR.z1], 0.06, D); b.done(starG, { mats: { glass: glassM } });
 }
 warmLight(-0.6, 6.6, -4.3, 6); warmLight(2.9, 6.6, -4.2, 5); warmLight(-4.6, 6.6, -5.4, 4);
@@ -1074,7 +1094,7 @@ const CHIMNEY = V(3.4, ROOF + 0.3 + 1.55, -4.45);   // top of the flue pots: smo
 }
 
 // ───────────────────────── icicles under the roof edges and the cantilever ─────────────────────────
-const iceM = new THREE.MeshStandardMaterial({ color: '#e3f3ff', roughness: 0.12, metalness: 0.05, emissive: new THREE.Color('#bfe0ff'), emissiveIntensity: 0.08, transparent: true, opacity: 0.88 });
+const iceM = new THREE.MeshStandardMaterial({ color: '#e3f3ff', roughness: 0.12, metalness: 0.05, emissive: new THREE.Color('#bfe0ff'), emissiveIntensity: 0.08, transparent: true, opacity: 0.88 }); iceM.userData.snow = true; iceM.userData.melts = false; const icePlaces = [];      // (they get shorter instead)
 function icicles(p, edges) {                     // edges: [x0, z0, x1, z1, y] — a line under a roof edge
   const geo = new THREE.ConeGeometry(0.032, 1, 6).rotateX(Math.PI).translate(0, -0.5, 0);
   const list = [];
@@ -1088,7 +1108,7 @@ function icicles(p, edges) {                     // edges: [x0, z0, x1, z1, y] �
   }
   const m = new THREE.InstancedMesh(geo, iceM, list.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
   list.forEach(([x, y, z, l, w], i) => m.setMatrixAt(i, m4.compose(V(x, y, z), q, V(w, l, w))));
-  m.castShadow = false; m.receiveShadow = false; p.add(m); return m;
+  m.castShadow = false; m.receiveShadow = false; p.add(m); icePlaces.push({ o: m, list }); return m;
 }
 icicles(roofG, [
   [1.3, -1.28, 4.75, -1.28, ROOF], [4.77, -7.5, 4.77, -1.3, ROOF],                     // right roof: front + side
@@ -1154,7 +1174,7 @@ function bunting(a, b, sag, letters, yaw, p = scene) {
   for (let i = 0; i <= 40; i++) { const k = i / 40, q = a.clone().lerp(b, k); q.y -= Math.sin(k * Math.PI) * sag; pts.push(q); }
   const curve = new THREE.CatmullRomCurve3(pts);
   add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, 0.008, 5), mat('#8d857c')), p, false);
-  const cols = ['#d94141', '#2f8a4e', '#f2b544', '#ffffff', '#c43a3a', '#3a9a5e'];
+  const cols = isGames() ? ['#e8622c', '#2f7f9e', '#f2b544', '#7a57b8', '#d9466f', '#3d9a63'] : ['#d94141', '#2f8a4e', '#f2b544', '#ffffff', '#c43a3a', '#3a9a5e'];
   for (let i = 0; i < letters.length; i++) {
     const ch = letters[i]; if (ch === ' ') continue;
     const q = curve.getPoint((i + 0.5) / letters.length), col = cols[i % cols.length];
@@ -1166,18 +1186,21 @@ function bunting(a, b, sag, letters, yaw, p = scene) {
   }
   for (let i = 0; i < 24; i++) { const q = curve.getPoint((i + .3) / 24); const l = sph(0.035, fairyMats[i % 3], 0, 0, 0, p, 10); l.castShadow = false; l.position.copy(q).add(V(0, -0.03, 0)); fairy.push({ light: l, ph: rnd() * 6 }); }
 }
-bunting(V(-2.4, UFH - 0.45, 0.62), V(4.4, UFH - 0.45, 0.62), 0.3, 'MERRY CHRISTMAS', 0, upperG);
-// the side garland spells the house name; it is (re)built when the name arrives from the server
-let nameBunting = null;
+// the front garland, and the side garland with the house name; they are (re)built when the house arrives from the server
+const garlands = {};
+function hang(key, a, b, letters, yaw) {
+  const old = garlands[key], before = fairy.length;
+  if (old) { upperG.remove(old); old.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map) { o.material.map.dispose(); o.material.dispose(); if (upperFade) { const i = upperFade.list.indexOf(o.material); if (i >= 0) upperFade.list.splice(i, 1); upperFade.clones.delete(o.material); for (const [m, c] of upperFade.cache) if (c === o.material) upperFade.cache.delete(m); } } } }); for (let i = fairy.length - 1; i >= 0; i--) if (fairy[i].owner === old) fairy.splice(i, 1); }
+  const g = garlands[key] = new THREE.Group(), from = fairy.length; upperG.add(g); bunting(a, b, 0.3, letters, yaw, g);
+  for (let i = from; i < fairy.length; i++) fairy[i].owner = g;
+  if (upperFade) fadeAdd(upperFade, g);
+}
+const setBanner = () => hang('front', V(-2.4, UFH - 0.45, 0.62), V(4.4, UFH - 0.45, 0.62), isGames() ? ' LET’S PLAY ' : 'MERRY CHRISTMAS', 0);
 function setNameBunting(title) {
   const letters = String(title || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
-  if (nameBunting) { upperG.remove(nameBunting); for (let i = fairy.length - 1; i >= 0; i--) if (fairy[i].owner === nameBunting) fairy.splice(i, 1); }
-  nameBunting = new THREE.Group(); upperG.add(nameBunting);
-  const before = fairy.length;
-  bunting(V(4.82, UFH - 0.45, -0.1), V(4.82, UFH - 0.45, -7.2), 0.3, letters.length && letters.length <= 12 ? ` ${letters} ` : '**********', Math.PI / 2, nameBunting);
-  for (let i = before; i < fairy.length; i++) fairy[i].owner = nameBunting;
-  if (typeof upperFade !== 'undefined') fadeAdd(upperFade, nameBunting);
+  hang('side', V(4.82, UFH - 0.45, -0.1), V(4.82, UFH - 0.45, -7.2), letters.length && letters.length <= 12 ? ` ${letters} ` : '**********', Math.PI / 2);
 }
+setBanner();
 
 // ───────────────────────── strings of coloured fairy lights along the roof, railings and the fence ─────────────────────────
 // Hung in little scallops between hooks. Dim in the day, they switch on at sunset and twinkle at night (see the loop).
@@ -1540,6 +1563,7 @@ function updateChar(c, dt, t) {
   c.hairBack.rotation.z = lerp(c.hairBack.rotation.z, -c.body.rotation.z * 1.5, Math.min(1, dt * 6));
 
   if (c.hat.visible && c.hatPop < 1) { c.hatPop = Math.min(1, c.hatPop + dt * 3); c.hat.scale.setScalar(ease(c.hatPop) * 1.08); }
+  if (c.crown?.visible && c.crownPop < 1) { c.crownPop = Math.min(1, c.crownPop + dt * 2.2); c.crown.scale.setScalar(Math.max(0.001, ease(c.crownPop))); }
   if (c.bubbleT > 0) { c.bubbleT -= dt; if (c.bubbleT <= 0) c.bubble.classList.remove('show'); }
   if (c.wobT > 0) {                                           // hit by a snowball: a dizzy wobble
     c.wobT -= dt; const w = Math.max(0, c.wobT);
@@ -1551,15 +1575,6 @@ function updateChar(c, dt, t) {
   }
 }
 
-
-// ───────────────────────── shared state (filled from the server) ─────────────────────────
-const S = {
-  code: (location.pathname.match(/^\/h\/([a-z0-9]{6,12})/) || [])[1] || new URLSearchParams(location.search).get('h') || '',
-  me: null, room: null, members: new Map(), chat: [], mail: { giftee: [], santa: [] }, giftee: null, drops: new Map(), tasks: { set: 0, max: 3 }, pairs: null,
-  unread: { chat: 0, mail: 0 },
-};
-const memberOf = (slot) => S.members.get(slot);
-const nameOf = (slot) => memberOf(slot)?.name || 'someone';
 
 // ───────────────────────── stockings on the TV console, one per person ─────────────────────────
 const stockG = new THREE.Group(); scene.add(stockG);
@@ -1593,11 +1608,15 @@ function registerSpot(id, group, def) {
 }
 const G1 = GFH, U1 = UFH;
 const freeSeat = (list) => list.find(s => !seatTaken(s)) || null;
-// the four special places of a Secret Santa house
-registerSpot('stockings', tvG, { special: true, stand: [-3.3, -6.05], look: [-3.3, G1 + 0.4, -6.7], marker: [-3.3, G1 + 2.75, -7.0], area: [-4.85, -1.75, -7.25, -6.55], action: 'Stockings & wishlists' });
-registerSpot('tree', treeG, { special: true, stand: [RT.x + 1.3, RT.z + 0.35], look: [RT.x, G1 + 1.2, RT.z], marker: [RT.x, G1 + 3.05, RT.z], area: [RT.x - 0.9, RT.x + 0.9, RT.z - 0.85, RT.z + 0.85], action: 'The Christmas tree' });
+// a spot that only a Secret Santa house has (only: 'santa'), or that needs snow (only: 'snow')
+const spotOff = (id) => { const o = spotDefs[id]?.only; return !!o && (o === 'santa' ? isGames() : isGreen()); };
+const usable = (id) => spotIds.includes(id) && !spotOff(id);
+// the four special places of a Secret Santa house. In a games house the same places are the trophy shelf, the games board,
+// the bench and the signpost to the games (play = what the button says there; the things themselves are in looks.js)
+registerSpot('stockings', tvG, { special: true, stand: [-3.3, -6.05], look: [-3.3, G1 + 0.4, -6.7], marker: [-3.3, G1 + 2.75, -7.0], area: [-4.85, -1.75, -7.25, -6.55], action: 'Stockings & wishlists', play: 'See the trophies' });
+registerSpot('tree', treeG, { special: true, stand: [RT.x + 1.3, RT.z + 0.35], look: [RT.x, G1 + 1.2, RT.z], marker: [RT.x, G1 + 3.05, RT.z], area: [RT.x - 0.9, RT.x + 0.9, RT.z - 0.85, RT.z + 0.85], action: 'The Christmas tree', play: 'The games board' });
 registerSpot('bench', benchG, { special: true, stand: BENCH_SEATS[1].app, look: [BENCH.x, 0.5, 6.2], marker: [BENCH.x, 1.75, 6.2], area: [BENCH.x - 0.5, BENCH.x + 0.25, BENCH.z0 - 0.65, BENCH.z1], action: 'Sit & chat' });
-registerSpot('mailbox', mailG, { special: true, stand: [MAILBOX.x - 0.7, MAILBOX.z], look: [MAILBOX.x, 1.1, MAILBOX.z], marker: [MAILBOX.x, 2.0, MAILBOX.z], area: [MAILBOX.x - 0.25, MAILBOX.x + 0.25, MAILBOX.z - 0.32, MAILBOX.z + 0.32], action: 'Santa\'s mailbox' });
+registerSpot('mailbox', mailG, { special: true, stand: [MAILBOX.x - 0.7, MAILBOX.z], look: [MAILBOX.x, 1.1, MAILBOX.z], marker: [MAILBOX.x, 2.0, MAILBOX.z], area: [MAILBOX.x - 0.25, MAILBOX.x + 0.25, MAILBOX.z - 0.32, MAILBOX.z + 0.32], action: 'Santa\'s mailbox', play: 'Go to the games' });
 // just-for-fun spots
 registerSpot('frames', framesG, { stand: [-0.5, -6.4], look: [-0.5, G1 + 1.6, -7.25], marker: [-0.5, G1 + 2.45, -7.0], area: [-1.3, 0.35, -7.25, -7.1], action: 'Look at the photos',
   act: () => { frameList.forEach(f => f.swing = 0.22); } });
@@ -1611,29 +1630,30 @@ registerSpot('plant', plantG, { stand: [PLANT.x, 5.95], look: [PLANT.x, 0.8, PLA
   act: () => { bloomTarget = 1; } });
 registerSpot('window', windowG, { L: 1, stand: [3.85, -4.1], look: [4.45, U1 + 1.5, -4.1], marker: [4.2, U1 + 2.6, -4.1], area: [4.15, 4.45, -7.0, -1.8], action: 'Open the blinds',
   act: () => { const open = blinds[0].target > 0.3; blinds.forEach(b => b.target = open ? 0.06 : 0.75); } });
-registerSpot('balloons', balloonG, { L: 1, stand: [-5.3, -2.0], look: [BAL.x, U1 + 2.5, BAL.z], marker: [BAL.x, U1 + 3.9, BAL.z], area: [BAL.x - 0.35, BAL.x + 0.35, BAL.z - 0.3, BAL.z + 0.3], action: 'Poke the baubles',
+registerSpot('balloons', balloonG, { L: 1, stand: [-5.3, -2.0], look: [BAL.x, U1 + 2.5, BAL.z], marker: [BAL.x, U1 + 3.9, BAL.z], area: [BAL.x - 0.35, BAL.x + 0.35, BAL.z - 0.3, BAL.z + 0.3], action: 'Poke the baubles', play: 'Poke the balloons',
   act: () => { balloonJiggle = 1; burst(V(BAL.x, U1 + 2.8, BAL.z), 70, 2.2); } });
 // extra spots: the fireplace (more are added further down, before the list below is made)
 registerSpot('fire', fireG, { extra: true, seats: FIRE_SEATS, full: 'Both poufs by the fire are taken!', stand: FIRE_SEATS[0].app, look: [FIRE.x, G1 + 0.5, FIRE.z],
   marker: [FIRE.x, G1 + 1.9, -3.6], area: [1.35, 3.15, -4.18, -2.45], action: 'Warm up by the fire',
   use: (who) => { blip(); say(who, ['So cosy…', 'Toasty toes!', 'Pass the marshmallows!', 'I could stay here all night.'][Math.random() * 4 | 0], 2400); } });
 registerSpot('gramophone', gramoG, { extra: true, stand: [-0.75, -2.8], look: [GRAMO.x, G1 + 1.1, GRAMO.z], marker: [GRAMO.x, G1 + 1.75, GRAMO.z],
-  area: [-0.15, 0.45, -3.05, -2.45], action: 'Play some carols',
-  use: (who) => { const next = (musicSong + 1) % CAROLS.length; netSend({ t: 'music', song: next }); if (!muted) ac().resume?.(); } });
+  area: [-0.15, 0.45, -3.05, -2.45], action: 'Play some carols', play: 'Play some music',
+  use: (who) => { netSend({ t: 'music', song: nextSong() }); if (!muted) ac().resume?.(); } });
 // out on the plaza: toss a coin in the fountain, sit on a bench and chat
 registerSpot('fountain', PLAZA.fountainG, { extra: true, stand: [2.35, 16], look: [-1, 1, 16], marker: [-1, 4.5, 16], area: [-3.9, 1.9, 13.1, 18.9], action: 'Toss a coin & make a wish',
   use: (who) => {
     if (!(memberOf(mySlot)?.coins > 0)) { showCard({ kicker: 'the wishing fountain', title: 'No coins left', text: 'A win pays ten coins, and just playing pays two. Come back with one and make a wish.', button: 'OK', alt: 'Take the lift' }, null, () => $('#liftBtn').click()); return; }
-    const wishes = C.wishes || ['May your socks always be warm.']; netSend({ t: 'toss' });
+    const wishes = isGames() ? C.play.wishes : C.wishes; netSend({ t: 'toss' });
     tossCoin(who); setTimeout(() => showCard({ kicker: 'the wishing fountain', title: 'Plop!', text: wishes[Math.random() * wishes.length | 0] + '\n\n🍀 Good luck is with you: win your next game and you get double the coins.', button: 'I hope so!' }), 1300);
   } });
 registerSpot('stars', starG, { extra: true, L: 1, seats: STAR_SEATS, full: 'Every seat on the star deck is taken!', stand: STAR_SEATS[0].app, look: [STAR.x - 2, STAR.y + 2, STAR.z - 2], marker: [STAR.x, STAR.y + 2.1, STAR.z], area: [STAR.x - 2.2, STAR.x + 2.2, STAR.z - 2.2, STAR.z + 2.2], action: 'Sit and watch the stars', use: () => { stars ||= newStars(); stars.open(); } });
 // the loungers on the upstairs terrace
 LOUNGERS.forEach((s, i) => registerSpot('lounger' + i, s.g, { extra: true, L: 1, seats: [s], full: 'Shh! Somebody is asleep there.', stand: s.app, look: [s.seat[0], U1 + 0.5, -0.4], marker: [s.seat[0], U1 + 1.5, -0.7],
-  area: [s.seat[0] - 0.4, s.seat[0] + 0.4, -1.6, 0.2], action: 'Lie down for a nap', use: (who) => { blip(); say(who, ['Just five minutes…', 'Wake me up for the presents.', 'Good night, snowflakes.', 'Zzz…'][Math.random() * 4 | 0], 2400); } }));
+  area: [s.seat[0] - 0.4, s.seat[0] + 0.4, -1.6, 0.2], action: 'Lie down for a nap', use: (who) => { blip(); say(who, pick(isGames() ? ['Just five minutes…', 'Wake me up when it\'s my turn.', 'Champions need their sleep.', 'Zzz…'] : ['Just five minutes…', 'Wake me up for the presents.', 'Good night, snowflakes.', 'Zzz…']), 2400); } }));
 // Baron Humbug, across the fountain: hail him, and everyone in the house sees you do it
 registerSpot('statue', PLAZA.statueG, { extra: true, stand: [3.95, 17.0], look: [STATUE.x, 2, STATUE.z], marker: [STATUE.x, 4.45, STATUE.z], area: [STATUE.x - 1, STATUE.x + 1, STATUE.z - 1, STATUE.z + 1], action: 'Hail the Baron',
-  use: (who) => { hail(who); setTimeout(() => showCard({ kicker: 'the statue across the fountain', title: HAIL, text: C.baron[Math.random() * C.baron.length | 0], button: HAIL }), 1300); } });
+  use: (who) => { hail(who); setTimeout(() => showCard({ kicker: 'the statue across the fountain', title: HAIL, text: pick(isGames() ? C.play.baron : C.baron), button: HAIL }), 1300); } });
+function pick(list) { return list[Math.random() * list.length | 0]; }
 function hail(who) { who.reachT = 0.9; say(who, HAIL, 3000); chime(); burst(V(STATUE.x, 3.9, STATUE.z), 40, 1.8); }
 function tossCoin(who) {
   const p = who.root.position; if (Math.hypot(p.x + 1, p.z - 16) > 6) return;
@@ -1673,6 +1693,7 @@ registerSpot('lift_0', PLAZA.portal.root, { special: true, lift: true, stand: LI
 const ADVENT = C.advent || [];
 const dayParam = +new URLSearchParams(location.search).get('day') || 0;
 function adventToday() {
+  if (isGames()) return 0;                                 // a games house has no advent calendar, and none of its decorations
   if (dayParam) return clamp(dayParam, 0, 24);
   const d = new Date(), mo = d.getMonth();
   return mo === 11 ? Math.min(24, d.getDate()) : mo === 0 ? 24 : 0;
@@ -1853,9 +1874,10 @@ deco(24, (g) => {
 let adventDay = -1, adventCheck = 0, mistleIn = 2;
 function adventRefresh(instant) {
   adventLoad(); adventDay = adventToday();
-  for (const d of DECO) { const on = adventDay >= d.day; if (instant) { d.k = on ? 1 : 0; d.g.visible = on; d.g.scale.copy(d.base); } d.on = on; }
+  // (the lanterns along the path stay in a games house: they are for everybody)
+  for (const d of DECO) { const on = adventDay >= d.day || isGames() && d === DECO[2]; if (instant) { d.k = on ? 1 : 0; d.g.visible = on; d.g.scale.copy(d.base); } d.on = on; }
   const pending = adventPending().length, sd = spotDefs.advent;
-  if (sd?.markerSprite) sd.markerSprite.visible = pending > 0;
+  if (sd?.markerSprite) sd.markerSprite.visible = pending > 0 && !isGames();
   adventDoors.forEach((dr, i) => { dr.want = adventOpened.has(i + 1) ? 1 : 0; if (instant) { dr.a = dr.want; dr.hinge.rotation.y = -1.95 * dr.a; } });
 }
 const adventPending = () => { const out = []; for (let i = 1; i <= adventDay; i++) if (!adventOpened.has(i)) out.push(i); return out; };
@@ -1890,7 +1912,7 @@ function updateAdvent(dt, t) {
     if (d.on && !d.g.visible) { d.g.visible = true; d.k = 0.001; d.v = 0; burst(d.g.getWorldPosition(V()).add(V(0, 0.4, 0)), 40, 1.6); }
     if (d.g.visible && d.k < 1) { d.v += (1 - d.k) * 90 * dt; d.v *= Math.exp(-9 * dt); d.k = Math.max(0.001, d.k + d.v * dt); if (Math.abs(1 - d.k) < 0.003 && Math.abs(d.v) < 0.01) d.k = 1; d.g.scale.copy(d.base).multiplyScalar(d.k); }
   }
-  if (adventDay >= 9) { const k = clamp(Math.max(glow * 1.3, (night - 0.35) / 0.4), 0, 1); DECO[2].g.userData.halo.opacity = k * 0.55; lanternCores.forEach((c, i) => c.scale.setScalar(0.85 + k * 0.15 + Math.sin(t * 7 + i * 2) * 0.03 * k)); }
+  if (DECO[2].on) { const k = clamp(Math.max(glow * 1.3, (night - 0.35) / 0.4), 0, 1); DECO[2].g.userData.halo.opacity = k * 0.55; lanternCores.forEach((c, i) => c.scale.setScalar(0.85 + k * 0.15 + Math.sin(t * 7 + i * 2) * 0.03 * k)); }
   if (adventDay >= 21) train.children.forEach((c) => { const a = t * 0.45 - c.userData.i * 0.17; c.position.set(Math.cos(a) * 1.15, 0, Math.sin(a) * 1.15); c.rotation.y = -a - Math.PI / 2; });
   if (adventDay >= 24) { roofStar.rotation.y = Math.sin(t * 0.6) * 0.5; roofStar.visible = roofFade.op > 0.4; roofStar.userData.halo.material.opacity = 0.5 + 0.3 * Math.sin(t * 2.2); }
   if (adventDay >= 15 && (mistleIn -= dt) <= 0) {                           // two people under the mistletoe: hearts
@@ -1899,10 +1921,10 @@ function updateAdvent(dt, t) {
     if (under.length >= 2) { mistleIn = 6; hearts(V(MISTLE.x, GFH + 1.6, MISTLE.z)); }
   }
 }
-registerSpot('advent', adventG, { extra: true, L: 1, stand: [-5.35, -6.3], look: [-6.1, UFH + 1.5, -7.2], marker: [-6.1, UFH + 2.65, -7.0], area: [-6.95, -5.25, -7.2, -7.0], action: 'Open today\'s door', use: (who) => useAdvent(who) });
+registerSpot('advent', adventG, { extra: true, only: 'santa', L: 1, stand: [-5.35, -6.3], look: [-6.1, UFH + 1.5, -7.2], marker: [-6.1, UFH + 2.65, -7.0], area: [-6.95, -5.25, -7.2, -7.0], action: 'Open today\'s door', use: (who) => useAdvent(who) });
 // ───────────────────────── the shared snowman (garden): everyone adds one piece a day ─────────────────────────
 const SNOWMAN = V(-6.3, 0, 7.0);
-const snowmanG = new THREE.Group(); snowmanG.position.copy(SNOWMAN); snowmanG.rotation.y = Math.PI / 4 + 0.15; scene.add(snowmanG);
+const snowmanG = new THREE.Group(); snowmanG.position.copy(SNOWMAN); snowmanG.rotation.y = Math.PI / 4 + 0.15; snowmanG.userData.only = 'snow'; scene.add(snowmanG);
 const SNOW_PIECES = ['the big snowball at the bottom', 'the middle snowball', 'the head', 'two coal eyes', 'a carrot nose', 'coal buttons', 'stick arms', 'a cosy scarf', 'a bobble hat', 'a robin on top'];
 const snowPieces = [];
 let snowman = { n: 0, today: false, names: null };
@@ -1972,7 +1994,7 @@ function snowmanCard() {
       text: (done ? 'Everyone pitched in. ' : `Everyone can add one piece a day. Next up: ${SNOW_PIECES[snowman.n]}. `) + 'Who added what stays a secret until reveal night.', button: 'OK' });
   }
 }
-registerSpot('snowman', snowmanG, { extra: true, stand: [SNOWMAN.x + 0.8, SNOWMAN.z - 0.7], look: [SNOWMAN.x, 0.8, SNOWMAN.z], marker: [SNOWMAN.x, 2.3, SNOWMAN.z],
+registerSpot('snowman', snowmanG, { extra: true, only: 'snow', stand: [SNOWMAN.x + 0.8, SNOWMAN.z - 0.7], look: [SNOWMAN.x, 0.8, SNOWMAN.z], marker: [SNOWMAN.x, 2.3, SNOWMAN.z],
   area: [SNOWMAN.x - 0.45, SNOWMAN.x + 0.45, SNOWMAN.z - 0.45, SNOWMAN.z + 0.45], action: 'Build the snowman',
   use: (who) => {
     if (snowman.n >= SNOW_PIECES.length || snowman.today) { say(who, snowman.n >= SNOW_PIECES.length ? 'Isn\'t he lovely?' : 'I\'ll add more tomorrow!', 2200); setTimeout(snowmanCard, 600); return; }
@@ -1994,6 +2016,7 @@ const signG = new THREE.Group(); signG.position.set(-2.62, GFH, 2.12); signG.rot
 let signKey = '';
 function signText() {
   const r = S.room; if (!r) return null;
+  if (isGames()) return gameNight.sign();
   if (r.phase === 'revealed') return { big: 'Merry', mid: 'Christmas!', small: 'from everyone in', foot: HOUSE_NAME };
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let target, what = 'the gift swap';
@@ -2020,7 +2043,8 @@ function drawSign() {
   let foot = 50; g.font = `700 ${foot}px Caveat, cursive`; while (g.measureText(tx.foot).width > w - 60 && foot > 26) { foot -= 2; g.font = `700 ${foot}px Caveat, cursive`; }
   chalk(tx.foot, foot, 540, '#9fe0b8');
   g.strokeStyle = 'rgba(246,241,228,.75)'; g.lineWidth = 3; g.lineCap = 'round';
-  const flake = (x, y, R) => { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.stroke(); } };
+  const flake = (x, y, R) => { if (isGreen()) { for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 - 0.3; g.beginPath(); g.ellipse(x + Math.cos(a) * R * 0.62, y + Math.sin(a) * R * 0.62, R * 0.42, R * 0.26, a, 0, 7); g.stroke(); } return; }      // flowers in the green look
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.stroke(); } };
   flake(60, 60, 22); flake(452, 80, 16); flake(70, 600, 14); flake(450, 590, 20);
   g.beginPath(); g.moveTo(130, 400); g.quadraticCurveTo(256, 410, 382, 398); g.stroke();
   signTex.needsUpdate = true;
@@ -2044,7 +2068,7 @@ pinG.position.copy(PINB); pinG.rotation.y = Math.PI / 4; scene.add(pinG);       
   for (let i = -2; i <= 2; i++) obC(0, PINB.x + i * 0.4, PINB.z - i * 0.4, 0.22);
 }
 registerSpot('pinboard', pinG, { extra: true, stand: [PINB.x + 0.8, PINB.z + 0.8], look: [PINB.x, 1.3, PINB.z], marker: [PINB.x, 3.0, PINB.z], area: [PINB.x - 0.6, PINB.x + 0.6, PINB.z - 0.6, PINB.z + 0.6], action: 'See all hints & tasks',
-  use: () => ui.openPins() });
+  play: 'See the champions', use: () => (isGames() ? gameNight.champions() : ui.openPins()) });
 // newest first, finished tasks at the end
 const pins = () => [...S.drops.values()].sort((a, b) => (a.status === 'ok') - (b.status === 'ok') || b.ts - a.ts || b.id - a.id);
 let pinKey = '', pinIn = 0;
@@ -2086,9 +2110,10 @@ function drawPins() {
 function updatePins(dt) {                                   // cheap: only redraws when something changed
   if ((pinIn -= dt) > 0) return; pinIn = 1;
   if (document.fonts && !document.fonts.check('700 40px Caveat')) { document.fonts.load('700 40px Caveat'); return; }
-  drawPins();
+  if (!isGames()) drawPins();                               // in a games house the champions are up there (looks.js)
 }
 const funById = Object.fromEntries((C.spots || []).filter(s => spotDefs[s.id]).map(s => [s.id, s]));
+const funAt = (id) => funById[id] && { ...funById[id], ...(isGames() && C.play.spots.find(s => s.id === id)) };
 const spotIds = Object.keys(spotDefs).filter(id => spotDefs[id].special || spotDefs[id].extra || funById[id]);
 
 const zTex = canvasTex(64, 64, (g) => { g.font = '700 58px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#3a4270'; g.strokeText('z', 32, 28); g.fillStyle = '#ffffff'; g.fillText('z', 32, 28); });   // over a sleeper
@@ -2214,7 +2239,7 @@ function fadeAdd(f, root) {
   });
 }
 function fadeSet(group) { const f = { group, list: [], cache: new Map(), clones: new Set(), op: 1, target: 1 }; fadeAdd(f, group); return f; }
-const upperFade = fadeSet(upperG), roofFade = fadeSet(roofG), hallFade = fadeSet(PLAZA.hallRoofG);
+upperFade = fadeSet(upperG); const roofFade = fadeSet(roofG), hallFade = fadeSet(PLAZA.hallRoofG);
 snowMats.push(hallFade.cache.get(MAT.snow));                 // the hall's snowy roof follows the evening and night colours too
 function applyFade(f, dt) {
   f.op = lerp(f.op, f.target, Math.min(1, dt * 5));
@@ -2301,10 +2326,11 @@ function underRoof(x, y, z) {
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
 const flakeTex = canvasTex(32, 32, (g) => { const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.5, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); });
 const snowMat = new THREE.PointsMaterial({ size: 5 * renderer.getPixelRatio(), map: flakeTex, transparent: true, depthWrite: false, sizeAttenuation: false, toneMapped: false });
-const snow = new THREE.Points(snowGeo, snowMat); snow.frustumCulled = false; snow.renderOrder = 5; scene.add(snow);
+snowMat.userData.snow = true; const snow = new THREE.Points(snowGeo, snowMat); snow.frustumCulled = false; snow.renderOrder = 5; scene.add(snow);
 function snowLite() { snowGeo.setDrawRange(0, SNOW_N >> 1); }
 let snowRate = 1;
 function updateSnow(dt, t) {
+  const much = looks.flakes(); snowMat.opacity = much; snow.visible = much > 0.02; if (!snow.visible) return;
   const cx = controls.target.x, cz = controls.target.z, W = SNOW_R * 2;
   for (let i = 0; i < SNOW_N; i++) {
     const k = i * 3, y = snowPos[k + 1] -= snowVel[i] * dt * snowRate;
@@ -2328,6 +2354,7 @@ const soleTex = canvasTex(64, 128, (g) => {
   for (let y = 18; y < 116; y += 11) g.fillRect(10, y, 44, 3);                              // tread lines
 });
 const printM = new THREE.MeshStandardMaterial({ color: '#a3b6cc', map: soleTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+printM.userData.snow = true; printM.userData.melts = false;                               // (they fade in updatePrints)
 printM.onBeforeCompile = (sh) => {        // each print has its own opacity, so old ones fade on their own
   sh.vertexShader = 'attribute float aAlpha;\nvarying float vAlpha;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAlpha = aAlpha;');
   sh.fragmentShader = 'varying float vAlpha;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a *= vAlpha;');
@@ -2354,9 +2381,10 @@ const angelTex = canvasTex(256, 256, (g) => {
   g.filter = 'blur(3px)'; g.fillStyle = '#fff'; const e = (x, y, a, b, r = 0) => { g.beginPath(); g.ellipse(x, y, a, b, r, 0, 7); g.fill(); }; e(128, 62, 30, 30); e(128, 132, 27, 50);
   for (const s of [-1, 1]) { g.beginPath(); g.moveTo(128 + s * 16, 92); g.quadraticCurveTo(128 + s * 60, 40, 128 + s * 96, 58); g.quadraticCurveTo(128 + s * 112, 110, 128 + s * 78, 138); g.quadraticCurveTo(128 + s * 50, 140, 128 + s * 20, 122); g.fill(); g.beginPath(); g.moveTo(128, 150); g.lineTo(128 + s * 18, 160); g.lineTo(128 + s * 58, 226); g.quadraticCurveTo(128 + s * 30, 240, 128 + s * 5, 234); g.fill(); }
 });
-const angels = Array.from({ length: 6 }, () => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshStandardMaterial({ color: '#8ea6c4', map: angelTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 })); o.visible = false; o.renderOrder = -0.45; o.receiveShadow = true; o.raycast = () => {}; scene.add(o); return o; });
+const angels = Array.from({ length: 6 }, () => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshStandardMaterial({ color: '#8ea6c4', map: angelTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 })); o.material.userData.snow = true; o.material.userData.melts = false; o.visible = false; o.renderOrder = -0.45; o.receiveShadow = true; o.raycast = () => {}; scene.add(o); return o; });
 function updatePrints(t, dt = 0) {
-  for (const o of angels) if (o.visible) { o.userData.t -= dt; o.material.opacity = 0.62 * Math.min(1, (75 - o.userData.t) * 3) * clamp(o.userData.t / 15, 0, 1); if (o.userData.t <= 0) o.visible = false; }
+  const left = clamp(1 - looks.thawed() * 5, 0, 1);            // when the snow melts they are the first to go
+  for (const o of angels) if (o.visible) { o.userData.t -= dt; o.material.opacity = 0.62 * left * Math.min(1, (75 - o.userData.t) * 3) * clamp(o.userData.t / 15, 0, 1); if (o.userData.t <= 0) o.visible = false; }
   for (const c of chars) {                // a new print each time a foot comes down (the walk cycle crosses half a stride)
     const n = Math.floor(c.phase / Math.PI);
     if (c.stepN === undefined) c.stepN = n;
@@ -2364,7 +2392,7 @@ function updatePrints(t, dt = 0) {
   }
   for (let i = 0; i < PRINT_N; i++) {
     const age = t - printBorn[i];
-    printAlpha.array[i] = age > PRINT_LIFE ? 0 : 0.5 * Math.min(1, age * 4) * Math.min(1, (PRINT_LIFE - age) / 12);
+    printAlpha.array[i] = age > PRINT_LIFE ? 0 : 0.5 * left * Math.min(1, age * 4) * Math.min(1, (PRINT_LIFE - age) / 12);
   }
   printAlpha.needsUpdate = true;
 }
@@ -2569,6 +2597,7 @@ function tone(f, t0, dur, type = 'sine', gain = 0.1) {
   o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 const chime = () => { if (muted) return; const t = ac().currentTime; [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.07, 0.6, 'triangle', 0.06)); };
+const dripSound = () => { if (muted) return; const t = ac().currentTime, f = 950 + Math.random() * 800; tone(f, t, 0.09, 'sine', 0.016); tone(f * 1.5, t + 0.035, 0.08, 'sine', 0.01); };      // a drop of water
 const blip = () => { if (muted) return; const t = ac().currentTime; tone(520, t, 0.12, 'sine', 0.05); tone(780, t + 0.06, 0.14, 'sine', 0.04); };
 const pop = () => { if (muted) return; const t = ac().currentTime; tone(880, t, 0.08, 'sine', 0.04); };
 const tick8 = () => { if (muted || !AC) return; tone(1300, AC.currentTime, 0.03, 'square', 0.012); };
@@ -2603,7 +2632,7 @@ const NOTE_HZ = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); const i = { C:
 const carol = (name, beat, src) => ({ name, beat, notes: src.trim().split(/\s+/).map(x => { const [n, d] = x.split(':'); return [n === 'R' ? 0 : NOTE_HZ(n), +d]; }) });
 const CAROLS = [null,
   carol('Jingle Bells', 0.26, `E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 E5:1 D5:1 D5:1 E5:1 D5:2 G5:2
-    E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 G5:1 G5:1 F5:1 D5:1 C5:4 R:3`),
+    E5:1 E5:1 E5:2 E5:1 E5:1 E5:2 E5:1 G5:1 C5:1.5 D5:.5 E5:4 F5:1 F5:1 F5:1.5 F5:.5 F5:1 E5:1 E5:1 E5:.5 E5:.5 G5:1 G5:1 F5:1 D5:1 C5:4 R:3`),      // 1-4 are for Christmas, the ones after them are for a games house (the server knows how many there are: SONGS)
   carol('We Wish You a Merry Christmas', 0.3, `D5:1 G5:1 G5:.5 A5:.5 G5:.5 F#5:.5 E5:1 E5:1 E5:1 A5:1 A5:.5 B5:.5 A5:.5 G5:.5 F#5:1 D5:1 D5:1 B5:1 B5:.5 C6:.5 B5:.5 A5:.5 G5:1 E5:1 D5:.5 D5:.5 E5:1 A5:1 F#5:1 G5:2 R:3`),
   carol('Silent Night', 0.3, `G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3
     A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:6 R:3`),
@@ -2611,7 +2640,19 @@ const CAROLS = [null,
     G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5:1 B4:1 C5:2 R:2
     D5:1.5 E5:.5 F5:1 D5:1 E5:1.5 F5:.5 G5:1 D5:1 E5:.5 F#5:.5 G5:1 A5:.5 B5:.5 C6:1 B5:1 A5:1 G5:2
     G5:1.5 F5:.5 E5:1 D5:1 C5:1 D5:1 E5:1 C5:1 A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 E5:1 D5:1 C5:2 R:3`),
+  carol('Ode to Joy', 0.34, `E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 E5:1.5 D5:.5 D5:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2
+    D5:1 D5:1 E5:1 C5:1 D5:1 E5:.5 F5:.5 E5:1 C5:1 D5:1 E5:.5 F5:.5 E5:1 D5:1 C5:1 D5:1 G4:2 E5:1 E5:1 F5:1 G5:1 G5:1 F5:1 E5:1 D5:1 C5:1 C5:1 D5:1 E5:1 D5:1.5 C5:.5 C5:2 R:3`),
+  carol('Can-can', 0.16, `C5:4 D5:1 F5:1 E5:1 D5:1 G5:2 G5:2 G5:1 A5:1 E5:1 F5:1 D5:2 D5:2 D5:1 F5:1 E5:1 D5:1 C5:1 C6:1 B5:1 A5:1 G5:1 F5:1 E5:1 D5:1
+    C5:4 D5:1 F5:1 E5:1 D5:1 G5:2 G5:2 G5:1 A5:1 E5:1 F5:1 D5:2 D5:2 D5:1 F5:1 E5:1 D5:1 C5:1 G5:1 D5:1 E5:1 C5:2 R:6`),
+  carol('The Entertainer', 0.16, `D5:1 D#5:1 E5:1 C6:2 E5:1 C6:2 E5:1 C6:5 C6:1 D6:1 D#6:1 E6:1 C6:1 D6:1 E6:2 B5:1 D6:2 C6:5
+    D5:1 D#5:1 E5:1 C6:2 E5:1 C6:2 E5:1 C6:6 A5:1 G5:1 F#5:1 A5:1 C6:1 E6:2 D6:1 C6:1 A5:1 D6:5
+    D5:1 D#5:1 E5:1 C6:2 E5:1 C6:2 E5:1 C6:5 C6:1 D6:1 D#6:1 E6:1 C6:1 D6:1 E6:2 B5:1 D6:2 C6:5
+    C6:1 D6:1 E6:1 C6:1 D6:1 E6:2 C6:1 D6:1 C6:1 E6:1 C6:1 D6:1 E6:2 C6:1 D6:1 C6:1 E6:1 C6:1 D6:1 E6:2 B5:1 D6:2 C6:5 R:6`),
+  carol('William Tell', 0.13, `G4:1 G4:1 G4:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 D5:2 E5:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 E5:1 E5:1 D5:2 B4:2 G4:2
+    G4:1 G4:1 G4:2 G4:1 G4:1 G4:2 G4:1 G4:1 C5:2 D5:2 E5:2 C5:1 E5:1 G5:5 F5:1 E5:1 D5:1 C5:2 E5:2 C5:2 R:8`),
 ];
+const songsHere = () => (isGames() ? [5, 6, 7, 8] : [1, 2, 3, 4]);
+const nextSong = () => { const list = [0, ...songsHere()]; return list[(list.indexOf(musicSong) + 1) % list.length]; };
 let serverAhead = 0;                                       // how far this phone's clock is behind the server's
 let filming = false;                                       // the how-it-works film is on: the house keeps quiet
 let musicSong = 0, musicAt = 0, musicBus = null, musicSched = null, musicSpin = 0, musicNoteIn = 0;
@@ -2793,8 +2834,20 @@ function placeChar(m) {
 }
 // Everybody is in one of the worlds (the house, or a floor of the tower). You only see the people who are in yours.
 function showChar(c) { const here = floorOf(c.layer) === TOWER.at; if (here && c.root.parent !== sceneNow()) sceneNow().add(c.root); c.root.visible = here; return here; }
+// the champion of the last Game night walks around with a crown (only in a games house)
+function crownOf(c) {
+  const g = new THREE.Group(), r = (c.hat.userData.r || 0.2) * 0.86, gold = mat('#f0b93a', { roughness: 0.25, metalness: 0.6, side: THREE.DoubleSide }), gem = [mat('#d3473f', { roughness: 0.2 }), mat('#2f7f9e', { roughness: 0.2 })];
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.06, r, r * 0.5, 28, 1, true), gold); ring.position.y = r * 0.25; ring.castShadow = true; g.add(ring);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, x = Math.sin(a) * r * 1.03, z = Math.cos(a) * r * 1.03, p = new THREE.Mesh(new THREE.ConeGeometry(r * 0.24, r * 0.62, 4), gold); p.position.set(x, r * 0.72, z); p.rotation.y = a + Math.PI / 4; p.castShadow = true; g.add(p); sph(r * 0.1, gold, x, r * 1.06, z, g, 8); sph(r * 0.11, gem[i % 2], x * 1.03, r * 0.26, z * 1.03, g, 8); }
+  g.position.copy(c.hat.position); g.position.y += r * 0.1; g.rotation.set(-0.1, 0, -0.08); g.visible = false; c.head.add(g); return g;
+}
+function refreshCrown(c) {
+  const want = isGames() && gameNight.best().includes(c.slot); if (!want && !c.crown) return;
+  c.crown ||= crownOf(c); if (want && !c.crown.visible) c.crownPop = 0; c.crown.visible = want;
+}
 function refreshHat(c) {
-  const want = !c.noHat && (c.member?.admin || S.room?.phase === 'revealed');
+  refreshCrown(c);
+  const want = !c.noHat && !isGames() && (c.member?.admin || S.room?.phase === 'revealed');
   if (want && !c.hat.visible) { c.hat.visible = true; c.hatPop = 0; c.hat.scale.setScalar(0.001); }
   if (!want) c.hat.visible = false;
 }
@@ -2827,7 +2880,7 @@ function findNear(P = me()) {
   const px = p.x + Math.sin(P.yaw) * 0.45, pz = p.z + Math.cos(P.yaw) * 0.45;
   let best = null, bd = 0.7;
   for (const id of spotIds) {
-    const d = spotDefs[id]; if (d.L !== P.layer || (P.mode === 'sit' && (id.startsWith('corner') || d.room && (d.seats || d.up))) || asleep(P)) continue;
+    const d = spotDefs[id]; if (d.L !== P.layer || spotOff(id) || (P.mode === 'sit' && (id.startsWith('corner') || d.room && (d.seats || d.up))) || asleep(P)) continue;
     const dd = Math.min(rectDist(d.area, px, pz), rectDist(d.area, p.x, p.z) + 0.15); if (dd < bd) { bd = dd; best = id; }
   }
   for (const d of S.drops.values()) {
@@ -2914,7 +2967,7 @@ function visit(id, walk = true) {
       who.reachT = 0.9; chime(); markPoked(id);
       if (sofa) sit(who, seat); else d.act?.(who);
       netSend({ t: 'visit', id });
-      const f = funById[id];
+      const f = funAt(id);
       if (d.markerSprite && d.markerSprite.visible) burst(d.markerSprite.position, 30, 1.4, 0, d.L ? UFH : (heightAt(0, d.marker[0], d.marker[2]) ?? 0));
       if (f) { say(who, f.say, 2600); setTimeout(() => { if (!show) showCard({ kicker: 'a little something', title: f.title, text: f.text, button: 'Nice' }); }, 700); }
     }, 220);
@@ -2925,6 +2978,7 @@ function useSpecial(id, seat) {
   if (spotDefs[id].lift) { lift.show(); return; }
   if (spotDefs[id].soon) { const g = C.games[spotDefs[id].game]; showCard({ kicker: C.floors[TOWER.at].name.toLowerCase(), title: `${g.icon} ${g.name}`, text: `${g.short}\n\nThis one is not open yet. It is next on the list!`, button: 'OK' }); return; }
   if (spotDefs[id].game) { if (seatTaken(seat)) seat = tableSeat(spotDefs[id].seats); if (seat) sit(who, seat); else zoomTo(rpgZoom()); games.sitDown(spotDefs[id].game); return; }
+  if (isGames() && id !== 'bench') { who.reachT = 0.9; if (id === 'tree') gameNight.board(); else if (id === 'stockings') gameNight.trophies(); else lift.show(); return; }
   if (id === 'bench') { sit(who, seat); netSend({ t: 'visit', id: 'bench' }); ui.openDrawer('chat'); return; }
   if (id === 'stockings') { who.reachT = 0.9; ui.openStockings(); return; }
   if (id === 'mailbox') { who.reachT = 0.9; mailFlag.userData.up = false; ui.openDrawer('mail'); return; }
@@ -2957,7 +3011,7 @@ function treeCard() {
 }
 // ── dropping a hint or a task: anywhere in the house and outside (garden, plaza), but not in the games building (common room and tower)
 function beginDrop() {
-  if (!started || show) return;
+  if (!started || show || isGames()) return;
   if (S.room.phase === 'lobby' || !S.giftee) { ui.closeAll(); toast('You can leave hints for your giftee once names are drawn. Until then, tap here to use the group chat 💬', () => ui.openDrawer('chat'), 6000); return; }
   if (TOWER.at) { ui.closeAll(); toast('Hints and tasks go in the house, the garden or the plaza, not in the games building. Take the lift down and step outside first.', () => lift.show(), 6000); return; }
   if (inRoom()) { ui.closeAll(); toast('Hints and tasks go in the house, the garden or the plaza, not in the games building. Step outside first.', null, 6000); return; }
@@ -3063,7 +3117,7 @@ function remoteBrain(c, dt) {
 // taps: tap the floor to walk there, tap a thing to go and use it
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const shown = (o) => { for (; o; o = o.parent) { if (!o.visible) return false; if (!o.parent) return o === sceneNow(); } return true; };
-const solidHit = (h) => shown(h.object) && !h.object.isLine && !h.object.isPoints && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.4 && !h.object.isSprite) && (!h.object.isSprite || h.object.material.opacity > 0.1);
+const solidHit = (h) => shown(h.object) && h.object.material?.visible !== false && !h.object.isLine && !h.object.isPoints && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.4 && !h.object.isSprite) && (!h.object.isSprite || h.object.material.opacity > 0.1);
 function setRay(e) { const r = renderer.domElement.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
 function pickSpot(e) { setRay(e); return ray.intersectObjects(pickables, false).find(solidHit) || null; }
 function pickAny(e) { setRay(e); return ray.intersectObjects(sceneNow().children, true).find(h => solidHit(h) && h.object !== conf && h.object !== snow && !(h.object.isSprite && h.object.userData.spot === undefined && h.object.userData.drop === undefined)) || null; }
@@ -3081,24 +3135,32 @@ renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || !started) return;
   if (placing) { renderer.domElement.style.cursor = 'crosshair'; return; }
-  const h = pickSpot(e), u = h && h.object.userData; const id = u && u.spot && spotDefs[u.spot] && spotIds.includes(u.spot) ? u.spot : null;
+  const h = pickSpot(e), u = h && h.object.userData; const id = u && u.spot && spotDefs[u.spot] && usable(u.spot) ? u.spot : null;
   setHover(busy ? null : id);
   renderer.domElement.style.cursor = (id && !busy) || (u && (u.char !== undefined || u.drop !== undefined)) ? 'pointer' : 'grab';
 });
-// ───────────────────────── snowballs: tap a friend outside (or press F) to throw one ─────────────────────────
+// ───────────────────────── snowballs: tap a friend outside (or press F) to throw one. In the green garden they are water balloons ─────────────────────────
 const indoorAt = (c) => { const p = c.root.position; if (c.layer > 1) return !upThere(c.layer)?.roof; if (c.layer === 0 && PLAZA.inHall(p.x, p.z)) return true; return c.layer === 1 ? inBox(p.x, p.z, -7.25, 4.45, -7.25, -3.5, 0) || inBox(p.x, p.z, -2.5, 4.45, -3.5, -1.5, 0) : inBox(p.x, p.z, -7.25, 3.5, -7.25, -1.5, 0); };
 const canSnowball = (a, b) => a && b && a !== b && !indoorAt(a) && !indoorAt(b) && a.layer === b.layer && a.root.position.distanceTo(b.root.position) < 11;
 const snowballs = [];
-const SNOWBALL_M = mat('#ffffff', { roughness: 0.8 });
+const SNOWBALL_M = mat('#ffffff', { roughness: 0.8 }), BALLOON_M = ['#e2483d', '#2f8fd6', '#ffc928', '#4caf6a', '#b06fd8'].map(c => mat(c, { roughness: 0.18 }));
 function throwSnowball(from, to) {
   if (!from || !to) return;
   face(from, to.root.position.x, to.root.position.z); from.reachT = 0.55;
   let b = snowballs.find(x => !x.on); if (!b) { b = { m: sph(0.09, SNOWBALL_M, 0, -9, 0, scene, 12) }; snowballs.push(b); }
   if (b.m.parent !== from.root.parent) from.root.parent?.add(b.m);
+  b.wet = isGreen(); b.m.material = b.wet ? BALLOON_M[Math.random() * 5 | 0] : SNOWBALL_M; b.m.scale.set(...(b.wet ? [1.25, 1.55, 1.25] : [1, 1, 1]));
   const a = from.root.position, d = a.distanceTo(to.root.position);
   Object.assign(b, { on: true, from, to, t: -0.12, dur: clamp(d / 9, 0.3, 1.0), p0: V(), lift: 0.25 + d * 0.08 });
   b.m.visible = false;
   if (!muted && AC) tone(320, AC.currentTime + 0.1, 0.12, 'sine', 0.03);
+}
+const WATER = new THREE.Color('#8fd0f5');
+function splash(c, p) {                                       // a water balloon bursts: drops all round, and a wet friend
+  if (!TOWER.at) for (let i = 0; i < 5; i++) puff(p.clone().add(V((Math.random() - 0.5) * 0.15, 0, (Math.random() - 0.5) * 0.15)), V((Math.random() - 0.5) * 1.4, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 1.4), 0.5, 0.08, 0.8, WATER, 0.8, 0);
+  for (let i = 0; i < 16; i++) floater(flakeTex, p.clone(), V((Math.random() - 0.5) * 2.6, 0.2 + Math.random() * 1.4, (Math.random() - 0.5) * 2.6), 0.55, 0.05 + Math.random() * 0.06, i % 3 ? '#7cc4f0' : '#d6f0ff');
+  dripSound(); setTimeout(dripSound, 90); setTimeout(dripSound, 210); c.wobT = 0.75; jump(c);
+  say(c, ['Hey!', 'Splash!', 'I\'m soaked!', 'You\'re on!', '💦!!'][Math.random() * 5 | 0], 1600, true);
 }
 function splat(c, p) {
   if (!TOWER.at) for (let i = 0; i < 6; i++) puff(p.clone().add(V((Math.random() - 0.5) * 0.15, 0, (Math.random() - 0.5) * 0.15)), V((Math.random() - 0.5) * 1.2, 0.3 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2), 0.7, 0.09, 0.9, WHITE, 1, 0);
@@ -3116,7 +3178,7 @@ function updateSnowballs(dt) {
     if (!b.m.visible) { b.m.visible = true; b.p0.copy(b.from.root.position).add(V(Math.sin(b.from.yaw) * 0.25, 1.05, Math.cos(b.from.yaw) * 0.25)); }
     const k = Math.min(1, b.t / b.dur), end = b.to.root.position.clone().add(V(0, 1.15, 0));
     b.m.position.lerpVectors(b.p0, end, k); b.m.position.y += Math.sin(k * Math.PI) * b.lift;
-    if (k >= 1) { b.on = false; b.m.visible = false; splat(b.to, end); }
+    if (b.wet) b.m.rotation.set(b.t * 7, 0, b.t * 5); if (k >= 1) { b.on = false; b.m.visible = false; (b.wet ? splash : splat)(b.to, end); }
   }
 }
 function snowballAt(target) {
@@ -3127,7 +3189,7 @@ function snowballAt(target) {
 }
 function snowballNearest() {
   const P = me(); if (!P) return;
-  if (indoorAt(P)) { say(P, 'No snowballs indoors!', 1800); return; }
+  if (indoorAt(P)) { say(P, isGreen() ? 'No water balloons indoors!' : 'No snowballs indoors!', 1800); return; }
   let best = null, bd = 11; for (const c of chars) { if (c === P || !canSnowball(P, c)) continue; const d = c.root.position.distanceTo(P.root.position); if (d < bd) { bd = d; best = c; } }
   if (best) snowballAt(best); else say(P, 'Nobody out here to throw at…', 1800);
 }
@@ -3142,11 +3204,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const u = h.object.userData;
   if (u.drop !== undefined) return visit('drop:' + u.drop, true);
   if (u.stocking !== undefined) { ui.openStockings(u.stocking); return; }
-  if (u.spot && spotIds.includes(u.spot)) return visit(u.spot, true);
+  if (u.spot && usable(u.spot)) return visit(u.spot, true);
   if (u.char !== undefined) {
     const c = bySlot.get(u.char); if (!c) return;
     if (c !== T) { if (snowballAt(c)) return; jump(T); T.waveT = 1.4; say(T, `Hi ${nameOf(c.slot)}!`, 2000); return; }
-    jump(c); blip(); const lines = ['Ho ho ho!', 'Who has me?', 'Is it Christmas yet?', 'I love this house!', 'Shh… I\'m being sneaky.'];
+    jump(c); blip(); const lines = isGames() ? C.play.chats : ['Ho ho ho!', 'Who has me?', 'Is it Christmas yet?', 'I love this house!', 'Shh… I\'m being sneaky.'];
     say(c, lines[Math.floor(Math.random() * lines.length)], 2200); return;
   }
   if (TOWER.place) { const t = TOWER.place.tables.find(q => Math.hypot(q.c[0] - h.point.x, q.c[1] - h.point.z) < 1.9); if (t) return visit(tableSpot(t.id), true); }
@@ -3249,6 +3311,31 @@ async function playReveal(pairs, replay = false) {
 }
 $('#skipShow').onclick = () => { if (show) show.skip = true; };
 
+// ───────────────────────── the end of a Game night: everybody comes to the games board, and the best one gets the crown ─────────────────────────
+function fanfare() {
+  if (muted) return; let t = ac().currentTime + 0.05;
+  for (const [f, d] of [[523, 0.16], [523, 0.16], [523, 0.16], [659, 0.5], [523, 0.22], [659, 0.22], [784, 1.1]]) { tone(f, t, d * 1.5, 'triangle', 0.07); tone(f / 2, t, d * 1.3, 'triangle', 0.035); if (d > 0.4) tone(f * 1.26, t, d * 1.5, 'triangle', 0.035); t += d; }
+}
+function crownShow(slots, card) {                           // false = not now (you are in a game, or making your character): then a short message has to do
+  const best = slots.map(s => bySlot.get(s)).filter(Boolean); if (show || creating || !started || games.playingAt() || !best.length) return false;
+  (async () => {
+    const token = show = { skip: false }; ui.closeAll(); if (dialogOpen()) { cardClose = null; hideCard(); } comeHome(); $('#invite').classList.add('hidden');
+    busy = true; lampTarget = 1; $('#skipShow').classList.remove('hidden'); const nap = async (ms) => { for (let n = 0; n < ms && !token.skip; n += 100) await wait(100); };
+    const rest = chars.filter(c => !best.includes(c)).sort((a, b) => a.slot - b.slot), order = rest.slice(), spots = photoSpots(chars.length), front = chars.length > 5 ? Math.ceil(chars.length / 2) : chars.length;
+    order.splice(Math.max(0, Math.min(order.length, Math.floor((front - best.length) / 2))), 0, ...best); const at = new Map(order.map((c, i) => [c, best.includes(c) && order.length > 1 ? [spots[i][0] + 1.05, spots[i][1] - 0.15] : [spots[i][0] + 0.6, spots[i][1] - 0.6]]));      // a little to the right, where the chalk sign hides nobody
+    camFocus = V(-2.6, GFH + 1.1, 0.8); zoomTo(rpgZoom() * (innerWidth < 640 ? 1.05 : 1.3), 1.2); showCaption('🏆 The Game night is over!', 2600);
+    order.forEach(c => { standUp(c); c.path = []; goTo(c, ...at.get(c), () => { c.goalYaw = Math.PI / 4; }, 0); }); await nap(3000); if (!token.skip) showCaption('And the crown goes to…', 2000); await nap(2200);
+    order.forEach(c => { const [x, z] = at.get(c); if (Math.hypot(c.root.position.x - x, c.root.position.z - z) > 0.2) { c.path = []; c.layer = 0; c.root.position.set(x, 0, z); settle(c); } c.goalYaw = Math.PI / 4; });
+    const mid = best.reduce((v, c) => v.add(c.root.position), V()).multiplyScalar(1 / best.length); chars.forEach(refreshHat); fanfare(); camFocus = mid.clone().add(V(0, 1.15, 0)); zoomTo(rpgZoom() * (innerWidth < 640 ? 1.5 : 2), 0.8);
+    showCaption(`👑 <b>${esc(card.title)}</b>`, 4200); for (const c of best) { burst(c.root.position.clone().add(V(0, 2.4, 0)), 110, 2.2); moves.start(c, 'cheer'); say(c, pick(['I did it!', 'Thank you, thank you!', 'Who wants to try again?']), 2600, true); }
+    order.filter(c => !best.includes(c)).forEach((c, i) => setTimeout(() => { if (show !== token) return; for (const b of best.slice(0, 1)) face(c, b.root.position.x, b.root.position.z); moves.start(c, i % 2 ? 'clap' : 'cheer'); }, 300 + i * 90));
+    await nap(2600); camFocus = V(-2.4, 2.6, 0.2); zoomTo(rpgZoom() * 0.85, 1.6); flair.fireworks(V(-1.6, GFH, 1.4)); await nap(3400);
+    $('#skipShow').classList.add('hidden'); const back = token.back = () => { if (show !== token) return; show = null; busy = false; camFocus = null; zoomTo(homeZoom()); };          // (token.back: see notStuck)
+    showCard({ kicker: 'game night', title: card.title, text: card.text, button: 'Back to the house', alt: '📸 Group photo' }, back, () => { back(); setTimeout(groupPhoto, 300); });
+  })().catch((e) => { console.error(e); $('#skipShow').classList.add('hidden'); show = null; busy = false; camFocus = null; zoomTo(homeZoom()); });
+  return true;
+}
+
 // ───────────────────────── group photo by the tree (after the reveal) ─────────────────────────
 // Everyone lines up in front of the tree on this screen only, 3-2-1, flash, and you get a picture card to keep.
 let photoReq = null;
@@ -3280,7 +3367,7 @@ async function groupPhoto() {
   let card = null; const home = () => { for (const c of chars) { if (c === P || c.net) continue; const s = saved.get(c); if (!s) continue; c.layer = s.L; c.root.position.set(s.x, s.y, s.z); c.yaw = c.goalYaw = s.yaw; settle(c); } };
   try {
   camFocus = V(-3.5, GFH + 1.0, 0.75); zoomTo(rpgZoom() * (innerWidth < 640 ? 1.2 : 1.75), 1.2);
-  showCaption('📸 Group photo! Everyone to the tree…', 2600);
+  showCaption(isGames() ? '📸 Group photo! Everyone to the games board…' : '📸 Group photo! Everyone to the tree…', 2600);
   await Promise.race([Promise.all(order.map((c, i) => { if (c.mode === 'sit') standUp(c); c.path = []; return walkTo(c, spots[i][0], spots[i][1], 0); })), wait(5000)]);
   if (show !== token) return;
   order.forEach((c, i) => {                                             // anyone still on the way just pops into place
@@ -3319,21 +3406,21 @@ async function photoCard(shot, who = [...S.members.values()].sort((a, b) => a.sl
   g.save(); g.shadowColor = 'rgba(40,30,20,.25)'; g.shadowBlur = 30; g.shadowOffsetY = 8; g.fillStyle = '#fff'; g.fillRect(P - 16, P - 16, SZ + 32, SZ + 32); g.restore();
   g.drawImage(shot, sx, sy, side, Math.min(side, sh), P, P, SZ, SZ);
   g.textAlign = 'center'; g.fillStyle = '#23202a'; g.font = '600 68px Fredoka, sans-serif';
-  g.fillText(HOUSE_NAME || 'Our Secret Santa', W / 2, P + SZ + 110);
-  const ex = S.room?.exchangeAt ? new Date(S.room.exchangeAt + 'T12:00:00') : new Date();
+  g.fillText(HOUSE_NAME || (isGames() ? 'Our games house' : 'Our Secret Santa'), W / 2, P + SZ + 110);
+  const ex = S.room?.exchangeAt && !isGames() ? new Date(S.room.exchangeAt + 'T12:00:00') : new Date();
   g.fillStyle = '#c8373b'; g.font = '700 58px Caveat, cursive';
-  g.fillText(`Secret Santa · ${ex.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`, W / 2, P + SZ + 180);
+  g.fillText(`${isGames() ? '' : 'Secret Santa · '}${ex.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`, W / 2, P + SZ + 180);
   const names = who.join('  ·  ');
   g.fillStyle = '#6b6470'; g.font = '500 32px Fredoka, sans-serif';
   const words = names.split('  ·  '), lines = []; let cur = '';
   for (const w of words) { const nx = cur ? cur + '  ·  ' + w : w; if (g.measureText(nx).width > W - 160 && cur) { lines.push(cur); cur = w; } else cur = nx; }
   if (cur) lines.push(cur);
   lines.slice(0, 3).forEach((l, i) => g.fillText(l, W / 2, P + SZ + 245 + i * 44));
-  g.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText('🎄', 110, H - 70); g.fillText('🎁', W - 110, H - 70);
+  g.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText(isGames() ? '🎲' : '🎄', 110, H - 70); g.fillText(isGames() ? '🏆' : '🎁', W - 110, H - 70);
   return c;
 }
 function showPhoto(card) {
-  const url = card.toDataURL('image/png'), file = `${(HOUSE_NAME || 'secret-santa').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'secret-santa'}-group-photo.png`;
+  const url = card.toDataURL('image/png'), file = `${(HOUSE_NAME || 'our-house').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'our-house'}-group-photo.png`;
   const wrap = document.createElement('div'); wrap.className = 'photo-modal'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'Group photo');
   const box = document.createElement('div'); box.className = 'photo-box'; wrap.appendChild(box);
   const img = new Image(); img.src = url; img.alt = 'The group photo'; box.appendChild(img);
@@ -3344,7 +3431,7 @@ function showPhoto(card) {
   btn('Download', 'primary', () => { const a = document.createElement('a'); a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove(); });
   if (navigator.canShare) card.toBlob((b) => {
     const f = b && new File([b], file, { type: 'image/png' });
-    if (f && navigator.canShare({ files: [f] })) btn('Share', 'green', () => navigator.share({ files: [f], title: HOUSE_NAME || 'Secret Santa' }).catch(() => {}));
+    if (f && navigator.canShare({ files: [f] })) btn('Share', 'green', () => navigator.share({ files: [f], title: HOUSE_NAME || 'Our house' }).catch(() => {}));
   }, 'image/png');
   btn('Close', 'ghost', close);
   wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) close(); });
@@ -3417,7 +3504,7 @@ function onNet(m) {
       S.me = m.you; mySlot = m.you.slot; S.room = m.room; HOUSE_NAME = m.room.title;
       S.members = new Map(m.members.map(x => [x.slot, x]));
       S.chat = m.chat; S.mail = m.mail; S.giftee = m.giftee; S.tasks = m.tasks; S.pairs = m.pairs; S.bought = !!m.you.bought; presentsAppear(true); if (m.snowman) setSnowman(m.snowman, true); setMusic(m.music?.song || 0, m.music?.at || 0);
-      setDrops(m.drops); setNameBunting(m.room.title); syncMembers();
+      gameNight.set(m.night, m.champs, true); applyHouse(); setDrops(m.drops); setNameBunting(m.room.title); syncMembers();
       for (const x of m.members) { const c = bySlot.get(x.slot); if (c && x.slot !== mySlot) c.net = x.online ? x.pos : null; }
       ui.setChat(S.chat); ui.setMail(S.mail); ui.renderRoom();
       games.onWelcome(m.tables); setWins(m.wins); setGallery(m.gallery); purse(); setTimeout(backToTable, 700);
@@ -3516,7 +3603,21 @@ function onNet(m) {
     }
     case 'tasks': S.tasks = m.tasks; ui.tasksChanged(); break;
     case 'dropDel': removeDrop(m.id); ui.dropChanged({ id: m.id, deleted: true }); break;
-    case 'room': S.room = m.room; HOUSE_NAME = m.room.title; setNameBunting(m.room.title); ui.renderRoom(); updateHud(); snowDepthAcc = 0; break;
+    case 'room': {
+      const was = S.room; S.room = m.room; HOUSE_NAME = m.room.title;
+      if (was.look !== m.room.look) { applyHouse(); if (isGames()) { chime(); toast(isGreen() ? '☀️ The snow is melting. Summer is coming to the garden!' : '❄️ It is starting to snow at the house'); } }
+      setNameBunting(m.room.title); ui.renderRoom(); updateHud(); snowDepthAcc = 0; break;
+    }
+    case 'kind': {                                         // the host turned it into a games house, or back into a Secret Santa house
+      ui.closeAll(); cancelDrop(); if (dialogOpen()) hideCard();
+      S.room = m.room; S.giftee = null; S.pairs = null; S.bought = false; S.tasks = m.tasks; S.mail = { giftee: [], santa: [] };
+      revealNight = false; tvFinale = false; mailFlag.userData.up = false; setMusic(0, 0); gameNight.set(null);
+      applyHouse(); setDrops(m.drops); setSnowman(m.snowman, true); presentsAppear(true); chars.forEach(refreshHat); buildStockings(); setNameBunting(m.room.title);
+      ui.setMail(S.mail); ui.renderRoom(); ui.renderMembers(); updateHud(); snowDepthAcc = 0;
+      if (me()) { chime(); burst(me().root.position.clone().add(V(0, 2.2, 0)), 60, 2.2); }
+      toast(isGames() ? '🎲 This is a games house now. Take the lift and play!' : '🎄 This is a Secret Santa house now. The host draws the names when everybody is here.', null, 7000); break;
+    }
+    case 'night': gameNight.onNight(m); break;
     case 'phase': {
       const before = S.room.phase; S.room = m.room;
       if ('giftee' in m) S.giftee = m.giftee;
@@ -3549,7 +3650,7 @@ async function checkGate() {
   try { const r = await fetch(`/api/rooms/${S.code}`, { cache: 'no-store' }); j = await r.json(); if (!r.ok) { ui.gate({ message: j.error || 'That house does not exist.', home: true }); return; } }
   catch { ui.gate({ message: 'Could not reach the server. Check your internet and reload.', reload: true }); return; }
   if (j.canEnter) { ui.hideGate(); connect(); return; }
-  ui.gate({ room: j.room, user: j.user, googleClientId: j.googleClientId, devLogin: j.devLogin });
+  gateRoom = j.room; applyHouse(); ui.gate({ room: j.room, user: j.user, googleClientId: j.googleClientId, devLogin: j.devLogin });
 }
 
 // ───────────────────────── character creator ─────────────────────────
@@ -3580,7 +3681,8 @@ function finishCreator(cfg) {
 function updateHud() {
   if (!S.room) return;
   $('#hudName').textContent = S.room.title;
-  const chip = $('#phaseChip'), ph = S.room.phase;
+  const chip = $('#phaseChip'), ph = S.room.phase, nc = $('#nightChip');
+  chip.hidden = isGames(); nc.hidden = !isGames(); if (isGames()) { nc.textContent = gameNight.chip(); gameNight.peopleChanged(); }
   chip.textContent = ph === 'lobby' ? `Waiting for the draw · ${S.members.size}/10` : ph === 'drawn' ? 'Names drawn 🤫' : 'Revealed 🎉';
   chip.className = 'chip ' + ph;
   const gc = $('#gifteeChip');
@@ -3590,7 +3692,8 @@ function updateHud() {
   tvLines = tvText();
 }
 function tvText() {
-  const r = S.room; if (!r) return ['MERRY', 'CHRISTMAS'];
+  const r = S.room; if (!r) return isGames() ? ['HELLO'] : ['MERRY', 'CHRISTMAS'];
+  if (isGames()) return gameNight.tv();
   const days = (iso) => { if (!iso) return null; const d = new Date(iso.length === 10 ? iso + 'T00:00' : iso); return Math.ceil((d - Date.now()) / 86400000); };
   const ex = days(r.exchangeAt), rv = days(r.revealAt), out = ['SECRET SANTA'];
   if (r.phase === 'lobby') out.push(`${S.members.size} / 10 HERE`);
@@ -3606,7 +3709,7 @@ setInterval(() => { if (S.room) tvLines = tvText(); }, 60000);
 
 // ───────────────────────── the DOM panels (ui.js) ─────────────────────────
 const ui = createUI({
-  S, C, send: netSend, toast, esc, blip, chime, dateText,
+  S, C, send: netSend, toast, esc, blip, chime, dateText, night: { on: () => gameNight.on(), board: () => gameNight.board(), pick: () => gameNight.picker() },
   me: () => me(), nameOf, now: () => Date.now() + serverAhead,
   preview: previewChar, styleFace, creatorDone: finishCreator,
   beginDrop, cancelDrop,
@@ -3635,15 +3738,41 @@ const games = createGames({
   S, C, send: netSend, toast, chime, blip, pop, nameOf,
   say: (slot, text) => { const c = bySlot.get(slot); if (c) say(c, text, 2200, true); },
   atTable: (id) => atTable() === id, face: faceOf, look: (slot) => { const m = S.members.get(slot); return m ? lookOf(m) : null; }, touch: TOUCH, invite, join: joinGame, television: () => loungeUI.tv(),
-  sound: { on: () => !muted, hz: NOTE_HZ, carols: () => CAROLS.filter(Boolean), tone: (f, wait, dur, type, gain) => { if (!muted) tone(f, ac().currentTime + wait, dur, type, gain); }, ctx: ac },
-  stage: { load: async () => { STAGE ||= (await import('./stage.js?v=25')).createStage({ renderer, environment: scene.environment, makeChar, lite: LOWEND, reduced: REDUCED, music: (on) => { perf.calmUntil = performance.now() + 5000; if (on) resize(); else { ui.closeDrawer(); loungeUI.close(); } } }); }, open: (...a) => STAGE.open(...a) },
+  sound: { on: () => !muted, hz: NOTE_HZ, carols: () => songsHere().map(i => CAROLS[i]), tone: (f, wait, dur, type, gain) => { if (!muted) tone(f, ac().currentTime + wait, dur, type, gain); }, ctx: ac },
+  stage: { load: async () => { STAGE ||= (await import('./stage.js?v=26')).createStage({ renderer, environment: scene.environment, makeChar, lite: LOWEND, reduced: REDUCED, music: (on) => { perf.calmUntil = performance.now() + 5000; if (on) resize(); else { ui.closeDrawer(); loungeUI.close(); } } }); }, open: (...a) => STAGE.open(...a) },
   standUp: () => { const P = me(); if (P && P.mode === 'sit') standUp(P); else games.getUp(); },
   onOpen: (open) => { document.body.classList.toggle('game-open', open); if (!show && !creating) zoomTo(rpgZoom() * (open && atTable() ? (innerWidth < 640 ? 1.15 : 1.7) : 1), 0.8); },
   begins: () => { ui.closeDrawer(); loungeUI.close(); },
-  changed: (id, pub) => { tabletop?.show(id, pub); tableOf(id)?.set?.(pub); lift?.refresh(); },
+  changed: (id, pub) => { tabletop?.show(id, pub); tableOf(id)?.set?.(pub); lift?.refresh(); gameNight.airChanged(); },
   paid: (id, round) => (paid && paid.id === id && paid.round === round ? paid : null),
-  won: () => { const P = me(); if (!P) return; burst(P.root.position.clone().add(V(0, 2.2, 0)), 120, 2.4); jingleBells(); },
+  won: () => { const P = me(); if (!P) return; burst(P.root.position.clone().add(V(0, 2.2, 0)), 120, 2.4); if (isGames()) fanfare(); else jingleBells(); },
 });
+
+// ───────────────────────── a games house: the games board, the Game night, and how the house looks ─────────────────────────
+const gameNight = createGameNight({
+  S, C, panel: ui.panel, send: netSend, toast, blip, chime, invite, nameOf, face: faceOf, lift: () => lift.show(), onAir: () => games.onAir(), ceremony: crownShow,
+  online: () => [...S.members.values()].filter(m => m.online || m.slot === mySlot).length, hostSlot: () => [...S.members.values()].find(m => m.admin)?.slot ?? 0,
+  justPlayed: (id) => !!id && !!games.table(id)?.players.includes(mySlot), free: () => started && !show && !creating && !dialogOpen() && !ui.modalOpen() && !games.playingAt() && !loungeUI.isOpen() && !lift.isOpen(),
+  join: (id) => { if (!started || show || creating || stayInGame()) return; const P = me(); $('#invite').classList.add('hidden'); games.endPlay(); if (atTable() && atTable() !== id) standUp(P); joinGame(id); },      // up from the last game, and off to the next
+  changed: (n, champs, what) => { if (what !== 'end') chars.forEach(refreshCrown); if (S.room) updateHud(); signIn = 0; },
+});
+LAND.stone = PLAZA.stone; LAND.trod = FIRECAMP.trod;
+const looks = createLooks({ THREE, V, scene, mat, box, rbox, cyl, sph, rod, canvasTex, MAT, RT, GFH, C, S, MAILBOX, pinTex, lightStrings, nameOf,
+  santa: [treeG, stockG, adventG, mailG, garlandG], tag: (g, id) => g.traverse(o => { if (o.isMesh) { o.userData.spot = id; pickables.push(o); } }), fairyMats: () => new Set(fairy.filter(f => f.light).map(f => f.light.material)),
+  garden: { scene, canvasTex, LAND, PL, piles: pileSpots, gnome: [3.0, PL + 1.5, 0.5], bed: [SNOWMAN.x, SNOWMAN.z], lite: LOWEND,
+    free: (x, z) => Math.max(Math.abs(x), Math.abs(z)) > PL + 0.25 && !PLAZA.onPlaza(x, z) && !PLAZA.inHall(x, z, 1.7) && !(x > -17.8 && x < -9.2 && z > 2.4 && z < 11) && !onCamp(x, z) },
+  thaw: { scene, renderer, camera, snowmen: [LAND.snowman, snowmanG], ice: icePlaces, lite: LOWEND, ground: (x, z) => heightAt(0, x, z) ?? 0, drip: () => dripSound() },
+  here: () => { const p = me()?.root.position; perf.calmUntil = performance.now() + 15000; return p ? [p.x, p.z] : [0, 6]; },
+  floors: () => (TOWER.api ? [...Array(9).keys()].filter(n => n && TOWER.api.has(n)).map(n => TOWER.api.floor(n).scene) : []),
+  colorOf: (slot) => { const m = memberOf(slot); return m ? lookOf(m).shirt : '#c9c2b8'; }, night: () => gameNight.get(), champs: () => gameNight.champs(), champNames: (w) => gameNight.names(w), onAir: () => games.onAir() });
+// after the house has arrived, and every time the host changes what kind of house it is or how it looks
+let houseKey = '';
+function applyHouse() {
+  const key = isGames() + '/' + isGreen(); if (!houseNow() || key === houseKey) return; const live = !!houseKey && !REDUCED && !TOWER.at, kind = houseKey.split('/')[0] !== String(isGames()); houseKey = key;
+  document.body.classList.toggle('thaw', live); document.body.classList.toggle('games', isGames()); document.body.classList.toggle('green', isGreen()); if (kind) setBanner(); looks.set(isGames(), isGreen(), live); adventRefresh(true); pinKey = signKey = ''; pinIn = signIn = 0;
+  for (const id of spotIds) { const d = spotDefs[id], m = d.markerSprite; if (m && d.only && id !== 'advent') m.visible = !spotOff(id) && (d.special || !poked.has(id)); }
+  $('.brand .kicker').firstChild.nodeValue = isGames() ? 'games house ' : 'secret santa house '; setHint(); TOWER.place?.arrive(night, isGreen());
+}
 
 // ───────────────────────── the lift and the floors of the tower ─────────────────────────
 // Every floor is a world of its own. Riding = shut the doors on the screen, build that floor if it is your first time there, put you in
@@ -3651,13 +3780,13 @@ const games = createGames({
 const liftNo = $('#liftAt');
 function goFloor(n) {                                       // makes floor n the world on this screen; builds it the first time
   if (!n) { leaveAt(0); return Promise.resolve(); }
-  return (TOWER.api ? Promise.resolve() : import('./tower.js?v=25').then(m => { TOWER.api ||= m.createTower({ C, environment: scene.environment, lite: LOWEND }); })).then(() => {
-    const fresh = !TOWER.api.has(n), f = TOWER.api.floor(n); if (fresh) furnish(f); leaveAt(n, f);
+  return (TOWER.api ? Promise.resolve() : import('./tower.js?v=26').then(m => { TOWER.api ||= m.createTower({ C, environment: scene.environment, lite: LOWEND }); })).then(() => {
+    const fresh = !TOWER.api.has(n), f = TOWER.api.floor(n); if (fresh) { furnish(f); looks.dress(f.scene); } leaveAt(n, f);
   });
 }
 // the best builds from Build It Together hang in the Art Studio. The painter comes with the game, so it is only loaded when somebody goes there
 let mini = null;
-async function setGallery(list) { if (list) S.gallery = list; const f = TOWER.api?.has(3) && TOWER.api.floor(3); if (!f) return; try { mini ||= (await import('./play/build.js?v=25')).mini; } catch { return; } f.setGallery(S.gallery || [], mini); loungeUI.refresh(); }
+async function setGallery(list) { if (list) S.gallery = list; const f = TOWER.api?.has(3) && TOWER.api.floor(3); if (!f) return; try { mini ||= (await import('./play/build.js?v=26')).mini; } catch { return; } f.setGallery(S.gallery || [], mini); loungeUI.refresh(); }
 function furnish(f) {                                       // things you can walk up to on a new floor: the game stands and its lift
   f.art.forEach((o, i) => { const id = 'gallery' + i, at = (a, b) => (i ? [b, a] : [a, b]); spotDefs[id] = { id, group: o, L: f.L, extra: true, stand: at(-5.35, 2.25), look: i ? [2.25, 2, -6.3] : [-6.3, 2, 2.25], marker: i ? [2.25, 3.15, -5.9] : [-5.9, 3.15, 2.25], area: i ? [1.2, 3.3, -6.2, -5.7] : [-6.2, -5.7, 1.2, 3.3], action: 'Look at the gallery', use: () => loungeUI.gallery() }; o.userData.spot = id; pickables.push(o); spotIds.push(id); addMarker(id, f.scene); });
   if (f.art.length) setGallery();
@@ -3680,7 +3809,7 @@ function furnish(f) {                                       // things you can wa
 function leaveAt(n, f = null) {                              // switch the picture over
   const old = TOWER.place; if (old && old !== f) { old.sun.shadow.map?.dispose(); old.sun.shadow.map = null; }
   TOWER.at = n; TOWER.place = f; const here = sceneNow(); for (const q of cp) q.life = 0; for (const q of floaters.splice(0)) { q.s.removeFromParent(); q.s.material.dispose(); }
-  here.add(conf); (f?.roof ? here : scene).add(snow); setHover(null); near = null; f?.arrive(night); chars.forEach(showChar);
+  here.add(conf); (f?.roof ? here : scene).add(snow); setHover(null); near = null; f?.arrive(night, isGreen()); chars.forEach(showChar);
   document.body.classList.toggle('in-tower', !!n); document.body.classList.toggle('roof-top', !!f?.roof); $('#bgTower').style.setProperty('--c', f ? f.color : '#333'); liftNo.textContent = n || 'G';
 }
 function stepOut(n) {                                       // stand in front of the lift on floor n
@@ -3747,8 +3876,9 @@ function petCat(c) {
 function inDays(iso) { const d = new Date(iso.length === 10 ? iso + 'T00:00' : iso), a = new Date(); const n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5); return n < 0 ? 'was ' + (n === -1 ? 'yesterday' : `${-n} days ago`) : n === 0 ? 'is today!' : n === 1 ? 'is tomorrow!' : `is in ${n} days`; }
 function newsNow() {
   const r = S.room || {}, all = [...S.members.values()], on = all.filter(m => m.online || m.slot === mySlot), rows = [], where = new Map();
-  rows.push(r.phase === 'drawn' ? ['🎁', `${r.gifts || 0} of ${all.length} gifts are ready`] : r.phase === 'revealed' ? ['🎅', 'The big secret is out!'] : ['🎩', 'The names are not drawn yet']);
-  if (r.revealAt && r.phase !== 'revealed') rows.push(['⏰', `The big reveal ${inDays(r.revealAt)}`]); if (r.exchangeAt) rows.push(['📅', `The gift exchange ${inDays(r.exchangeAt)}`]); const ny = newYear.news(); if (ny) rows.push(ny);
+  if (isGames()) { rows.push(...gameNight.news()); const ny = newYear.news(); if (ny) rows.push(ny); }
+  else { rows.push(r.phase === 'drawn' ? ['🎁', `${r.gifts || 0} of ${all.length} gifts are ready`] : r.phase === 'revealed' ? ['🎅', 'The big secret is out!'] : ['🎩', 'The names are not drawn yet']);
+  if (r.revealAt && r.phase !== 'revealed') rows.push(['⏰', `The big reveal ${inDays(r.revealAt)}`]); if (r.exchangeAt) rows.push(['📅', `The gift exchange ${inDays(r.exchangeAt)}`]); const ny = newYear.news(); if (ny) rows.push(ny); }
   for (const m of on) { const c = bySlot.get(m.slot), p = c?.root.position, n = floorOf(c?.layer || 0), k = n ? C.floors[n].name : c?.layer === 1 ? 'Upstairs in the house' : p && PLAZA.inHall(p.x, p.z) ? C.floors[0].name : 'The house and garden'; where.set(k, [...(where.get(k) || []), m.name]); }
   for (const [k, names] of [...where].sort((a, b) => b[1].length - a[1].length).slice(0, 3)) rows.push(['📍', `${k}: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`]);
   return { rows, notes: S.chat.slice(-3).map(m => ({ name: nameOf(m.slot), text: m.text, color: memberOf(m.slot) ? lookOf(memberOf(m.slot)).shirt : '#999999' })) };
@@ -3831,7 +3961,7 @@ async function roomPhoto(slot) {
   } finally { num.className = ''; photoBusy = false; }
 }
 const loungeUI = createLoungeUI({
-  carols: CAROLS.filter(Boolean), reduced: REDUCED, ac, sound: () => !muted, send: netSend, played: (m) => { const P = me(); if (P) pianoPlayed(P, [m, 0], true); },
+  get carols() { return songsHere().map(i => CAROLS[i]); }, reduced: REDUCED, ac, sound: () => !muted, send: netSend, played: (m) => { const P = me(); if (P) pianoPlayed(P, [m, 0], true); },
   finished: (name) => { const P = me(); if (!P) return; say(P, `I played ${name}! 🎹`, 3000); burst(P.root.position.clone().add(V(0, 2, 0)), 70, 2); },
   getUp: () => { loungeUI.hide(); const P = me(); if (P?.seat?.piano) standUp(P); },
   drink: (id) => { const P = me(); if (!P) return; P.reachT = 0.9; netSend({ t: 'emote', e: 'mug:' + (id || '') }); if (id && !muted) { const t = ac().currentTime; for (let i = 0; i < 9; i++) tone(420 + i * 55, t + i * 0.06, 0.09, 'sine', 0.02); } setTimeout(() => { giveMug(P, id); const d = DRINKS.find(q => q.id === id); if (d) say(P, d.say, 2600); }, 450); },
@@ -3850,7 +3980,7 @@ function startGame() {
   const P = me(); if (P) setTimeout(() => { if (P.mode !== 'sit') face(P, 20, 20); P.waveT = 1.6; say(P, `Hi! I'm ${S.me.name}`, 2600); }, 700);
   setTimeout(() => ui0.hint.classList.add('hidden'), 14000);
 }
-ui0.hint.innerHTML = TOUCH ? 'Joystick to walk · tap things · ✋ to use · tap a friend outside for a ❄️' : 'WASD to walk · <b>E</b> to use things · <b>C</b> chat · <b>F</b> snowball · <b>G</b> dance · walk to the ✨ sparkles';
+const setHint = () => { ui0.hint.innerHTML = TOUCH ? `Joystick to walk · tap things · ✋ to use · tap a friend outside for a ${isGreen() ? '💦' : '❄️'}` : `WASD to walk · <b>E</b> to use things · <b>C</b> chat · <b>F</b> ${isGreen() ? 'water balloon' : 'snowball'} · <b>G</b> dance · walk to the ✨ sparkles`; }; setHint();
 ui0.promptKey.textContent = TOUCH ? '✋' : 'E';
 camera.zoom = innerWidth < 640 ? 1.0 : 0.95; camera.updateProjectionMatrix();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) netWake(); });
@@ -3877,7 +4007,7 @@ let revealNight = false, clockAcc = 0;
 const sky0 = skyAt();
 let night = sky0.night, nightTarget = night, glow = sky0.glow, glowTarget = glow;
 const eveSun = new THREE.Color(0xff7a2e), eveHemi = new THREE.Color(0xffb487);
-const WHITE = new THREE.Color(0xffffff), nightSnow = new THREE.Color(0x8494c8), eveSnow = new THREE.Color(0xffc9a6), snowTint = new THREE.Color();
+const WHITE = new THREE.Color(0xffffff), nightSnow = new THREE.Color(0x8494c8), nightGrass = new THREE.Color(0xa4b0da), eveSnow = new THREE.Color(0xffc9a6), snowTint = new THREE.Color(), nightTint = new THREE.Color();
 
 // The sky behind the house: a moon that rises and sets through the night, a sun that sinks in the evening,
 // twinkling stars and the odd shooting star. It drifts a little as you walk, so it feels far away, not stuck to the screen.
@@ -4004,19 +4134,20 @@ function houseLife(dt, t) {
   const glowNow = 0.55 + night * 0.45 + (show ? 0.4 : 0);
   for (const f of treeLights) f.light.material.color.copy(f.light.material.userData.base).multiplyScalar(0.4 + glowNow * (0.7 + 0.5 * Math.sin(t * 2.6 + f.ph)));
   treeStar.rotation.y = Math.sin(t * 0.8) * 0.5; treeStarM.color.setHSL(0.13, 1, 0.6 + Math.sin(t * 3) * 0.08);
-  treeLight.intensity = 0.6 + night * 2.2 + (show ? 1.5 : 0);
+  treeLight.intensity = isGames() ? 0 : 0.6 + night * 2.2 + (show ? 1.5 : 0);   // dark, not hidden: one lamp more or less makes every shader start over, and the picture stands still for seconds
   mailFlag.rotation.x = lerp(mailFlag.rotation.x, mailFlag.userData.up ? 0 : Math.PI / 2, Math.min(1, dt * 4));
-  updateFire(dt, t); updatePresents(dt); updateMugs(dt); updateFrost(dt); updateAdvent(dt, t); updateSnowman(dt); updateSign(dt); updatePins(dt); updateSleigh(dt); updateSnow(dt, t); updateSmoke(dt); updateLetters(dt); updatePrints(t, dt); updateSnowDepth(dt);
+  looks.update(dt, t, night, snowTint); updateFire(dt, t); updatePresents(dt); updateMugs(dt); updateFrost(dt); updateAdvent(dt, t); updateSnowman(dt); updateSign(dt); updatePins(dt); updateSleigh(dt); updateSnow(dt, t); updateSmoke(dt); updateLetters(dt); updatePrints(t, dt); updateSnowDepth(dt);
   PLAZA.update(dt, t, night); updateRoom(dt, t); moves.update(dt);
   const mp = me()?.root.position; FIRECAMP.update(dt, t, night, me()?.layer === 0 ? mp : null, campFx); sunOver(!!mp && me().layer === 0 && mp.z > 19.5 && mp.x > -2 && !show);
 
   hemi.intensity = lerp(1.0, 0.3, night); hemi.color.lerpColors(dayHemi, nightHemi, night).lerp(eveHemi, glow * 0.8);
-  sun.intensity = lerp(2.4, 0.3, night) + glow * 0.7; sun.color.lerpColors(daySun, nightSun, night).lerp(eveSun, glow);
+  const spring = looks.warmth() * (1 - night) * (1 - glow);          // while the snow melts the sun is a little stronger
+  sun.intensity = lerp(2.4, 0.3, night) + glow * 0.7 + spring * 0.7; sun.color.lerpColors(daySun, nightSun, night).lerp(eveSun, Math.max(glow, spring * 0.22));
   interior.forEach(({ l, base }) => l.intensity = (l.userData.k || base) * (1 + night * 1.6));
   gardenGlow.forEach(l => l.intensity = 0.4 + night * 4);
   pathLights.forEach(m => m.material.color.copy(PATHGLOW).multiplyScalar(0.55 + night * 0.9));
   updateAurora(dt, t);
-  snowTint.copy(WHITE).lerp(nightSnow, Math.max(0, (night - DAY_LOOK) / (NIGHT_LOOK - DAY_LOOK))).lerp(eveSnow, glow * 0.45);
+  snowTint.copy(WHITE).lerp(nightTint.lerpColors(nightSnow, nightGrass, looks.thawed()), Math.max(0, (night - DAY_LOOK) / (NIGHT_LOOK - DAY_LOOK))).lerp(eveSnow, glow * 0.45);
   for (const m of snowMats) m.color.copy(snowTint);
 }
 
@@ -4104,7 +4235,7 @@ function drawFrame() {
   }
   controls.update();
 
-  if (!at) houseLife(dt, t); else { at.update(dt, t, innerHeight * camera.zoom / (camera.top - camera.bottom)); if (tabletop?.floor === at.n) tabletop.update(dt); const sat = atTable(); for (const q of at.tables) q.sprite.visible = q.id !== sat; }
+  if (!at) houseLife(dt, t); else { looks.finish(); at.update(dt, t, innerHeight * camera.zoom / (camera.top - camera.bottom)); if (tabletop?.floor === at.n) tabletop.update(dt); const sat = atTable(); for (const q of at.tables) q.sprite.visible = q.id !== sat; }
   if (at?.roof) updateSnow(dt, t);
   updateMusic(dt); updateSnowballs(dt); dontShareChairs(dt); updateWaterSound(dt);
 
@@ -4174,7 +4305,7 @@ function drawFrame() {
   if (near && !placing) {
     let m, label;
     if (near.startsWith('drop:')) { const d = S.drops.get(+near.slice(5)); m = V(d.x, dropY(d) + 0.2, d.z); label = ACTION_DROP[d.kind]; }
-    else { const d = spotDefs[near]; m = V(...d.marker); label = d.action; }
+    else { const d = spotDefs[near]; m = V(...d.marker); label = isGames() && d.play || d.action; }
     const [x, y] = toScreen(m.add(V(0, 0.45, 0)));
     if (ui0.promptLabel.textContent !== label) { ui0.promptLabel.textContent = label; promptHalf = 0; }
     ui0.prompt.classList.remove('hidden'); promptHalf ||= ui0.prompt.offsetWidth / 2;

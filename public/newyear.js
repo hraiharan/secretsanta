@@ -2,8 +2,8 @@
 // and three minutes of fireworks. Midnight is midnight where the house is (the host's time zone), so everybody counts down together.
 // ?newyear=40 in the link pretends that it is midnight in 40 seconds.
 import * as THREE from 'three';
-import { batch } from './kit3d.js?v=25';
-import { el } from './ui.js?v=25';
+import { batch } from './kit3d.js?v=26';
+import { el } from './ui.js?v=26';
 
 const DAY = 864e5, SHOW = 180, TOP = 3.25, LOW = 1.95;
 const CLOCK_AT = [0.14, 0.14];                                     // on the deck between the two tables (floors.js keeps this spot free)
@@ -27,7 +27,7 @@ export function createNewYear(app) {
     const root = new THREE.Group(); root.position.set(CLOCK_AT[0], 0, CLOCK_AT[1]); root.rotation.y = Math.PI / 4; scene.add(root);
     const b = batch(), BR = '#e0aa45', NAVY = '#1f2b5c', M = { m: 'metal' };
     b.cyl(0.4, 0.46, 0.12, '#3b4a86', 0, 0.06, 0, { seg: 8 }); b.cyl(0.3, 0.36, 0.1, NAVY, 0, 0.17, 0, { seg: 8 }); b.cyl(0.035, 0.05, TOP + 0.35, BR, 0, (TOP + 0.35) / 2 + 0.2, -0.05, { ...M, seg: 12 });
-    b.rbox(1.72, 0.8, 0.12, 0.05, NAVY, 0, 1.12, 0.06); for (const y of [0.735, 1.505]) b.box(1.7, 0.03, 0.14, BR, 0, y, 0.06, M); for (const x of [-0.85, 0.85]) b.box(0.03, 0.8, 0.14, BR, x, 1.12, 0.06, M); b.rbox(1.76, 0.09, 0.2, 0.04, '#f6fafd', 0, 1.56, 0.05);
+    b.rbox(1.72, 0.8, 0.12, 0.05, NAVY, 0, 1.12, 0.06); for (const y of [0.735, 1.505]) b.box(1.7, 0.03, 0.14, BR, 0, y, 0.06, M); for (const x of [-0.85, 0.85]) b.box(0.03, 0.8, 0.14, BR, x, 1.12, 0.06, M); b.rbox(1.76, 0.09, 0.2, 0.04, '#f6fafd', 0, 1.56, 0.05, { only: 'snow' });
     for (let i = 0; i < 13; i++) for (const y of [0.735, 1.505]) b.sph(0.026, i % 2 ? '#ffe9ad' : '#ffcf5e', -0.78 + i * 0.13, y, 0.14, { m: 'glow', seg: 8 });
     for (let i = 0; i < 5; i++) { const a = Math.PI / 2 + i * Math.PI * 0.4; b.rod([0, TOP + 0.62, -0.05], [Math.cos(a) * 0.17, TOP + 0.62 + Math.sin(a) * 0.17, -0.05], 0.045, '#ffd76a', { m: 'glow', seg: 5, r2: 0.005 }); } b.done(root, { cast: !lite });
     const ball = new THREE.Group(), q = batch(); q.sph(0.27, '#f0bd4c', 0, 0, 0, { m: 'metal', seg: 20 }); for (let i = 0; i < 46; i++) { const u = 1 - 2 * (i + 0.5) / 46, a = i * 2.39996, w = Math.sqrt(1 - u * u); q.sph(0.034, ['#fff3c4', '#ffd35c', '#ffffff'][i % 3], Math.cos(a) * w * 0.27, u * 0.27, Math.sin(a) * w * 0.27, { m: 'glow', seg: 7 }); } q.done(ball, { cast: false }); ball.position.set(0, TOP, -0.05); root.add(ball);

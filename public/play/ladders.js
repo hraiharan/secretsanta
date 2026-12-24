@@ -1,6 +1,6 @@
 // Snakes & Ladders on the phone: a giant patchwork quilt spread out on a snowy roof. The snakes are knitted scarves, the ladders are candy canes,
 // and you are the piece. The server throws the dice and says what happened; this file plays those moves one after the other.
-import { THREE, batch, label, mat, SOLID, clamp, lerp } from '../stage.js?v=25';
+import { THREE, batch, label, mat, SOLID, clamp, lerp } from '../stage.js?v=26';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { UP, DOWN, LAST, S, middle } from '../shared/ladders.js';
 export const stage = true;

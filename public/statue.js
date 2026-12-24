@@ -1,7 +1,7 @@
 // Baron Humbug: the grumpy statue across the fountain from the common room, with an icicle crown, a huge moustache,
 // a candy-cane sceptre and one boot on somebody's present. Everyone who walks past is expected to hail him.
 import * as THREE from 'three';
-import { batch } from './kit3d.js?v=25';
+import { batch } from './kit3d.js?v=26';
 
 export const STATUE = { x: 5.35, z: 16, apron: 1.95, turn: -0.12 };      // turned so both the plaza and the camera see his face
 export const HAIL = 'All hail Baron Humbug!';
@@ -19,12 +19,13 @@ export function buildStatue({ scene, canvasTex, mat, MAT, ob, floorCircle }) {
 
   // the plinth
   b.box(2.0, 0.16, 2.0, ROCK2, 0, 0.08, 0); b.box(1.76, 0.12, 1.76, ROCK, 0, 0.22, 0); b.box(1.5, 0.94, 1.5, ROCK2, 0, 0.75, 0); b.box(1.72, 0.12, 1.72, ROCK, 0, 1.28, 0);
-  b.rbox(1.6, 0.05, 0.3, 0.02, SNOW, 0, 1.355, -0.66); b.rbox(0.42, 0.05, 0.36, 0.02, SNOW, 0.58, 1.355, 0.62); b.rbox(0.5, 0.05, 0.22, 0.02, SNOW, -0.7, 0.18, 0.88);
+  b.only('snow', () => { b.rbox(1.6, 0.05, 0.3, 0.02, SNOW, 0, 1.355, -0.66); b.rbox(0.42, 0.05, 0.36, 0.02, SNOW, 0.58, 1.355, 0.62); b.rbox(0.5, 0.05, 0.22, 0.02, SNOW, -0.7, 0.18, 0.88); });
 
   b.at(0, 1.34, 0, 0, () => {
-    // legs; the left boot rests on a present
+    // legs; the left boot rests on a present, or on a big die in a games house
     b.rbox(0.24, 0.16, 0.44, 0.06, DARK, -0.2, 0.08, 0.06, M); b.rod([-0.2, 0.12, 0], [-0.19, 0.7, 0], 0.13, DARK, M);
-    b.box(0.42, 0.28, 0.42, '#b8443c', 0.3, 0.14, 0.42); b.box(0.44, 0.29, 0.09, GOLD, 0.3, 0.145, 0.42, M); b.box(0.09, 0.29, 0.44, GOLD, 0.3, 0.145, 0.42, M);
+    b.only('santa', () => { b.box(0.42, 0.28, 0.42, '#b8443c', 0.3, 0.14, 0.42); b.box(0.44, 0.29, 0.09, GOLD, 0.3, 0.145, 0.42, M); b.box(0.09, 0.29, 0.44, GOLD, 0.3, 0.145, 0.42, M); });
+    b.only('play', () => { b.rbox(0.42, 0.29, 0.42, 0.04, '#cf3b3b', 0.3, 0.145, 0.42); for (const [u, v] of [[-1, 1], [1, -1], [0, 0], [1, 1], [-1, -1]]) b.sph(0.036, '#fffaf0', 0.3 + u * 0.12, 0.145 + v * 0.08, 0.63, { s: [1, 1, 0.2], seg: 10 }); for (const [u, v] of [[-1, 1], [1, -1], [0, 0]]) for (const s of [-1, 1]) b.sph(0.036, '#fffaf0', 0.3 + s * 0.21, 0.145 + v * 0.08, 0.42 + u * 0.12, { s: [0.2, 1, 1], seg: 10 }); });
     b.rbox(0.24, 0.15, 0.42, 0.06, DARK, 0.27, 0.36, 0.42, M); b.rod([0.26, 0.4, 0.34], [0.25, 0.78, 0.36], 0.12, DARK, M); b.rod([0.25, 0.78, 0.36], [0.17, 0.74, 0.02], 0.14, DARK, M);
     // a round body in a buttoned coat
     const coat = [[0.001, 0.52], [0.44, 0.52], [0.5, 0.6], [0.56, 0.92], [0.53, 1.18], [0.42, 1.42], [0.24, 1.56], [0.001, 1.6]].map(p => new THREE.Vector2(...p));
@@ -36,8 +37,9 @@ export function buildStatue({ scene, canvasTex, mat, MAT, ob, floorCircle }) {
     // his right arm holds the sceptre, his left fist is in the air
     b.sph(0.18, BRONZE, -0.47, 1.34, 0, M); b.rod([-0.47, 1.34, 0], [-0.78, 1.02, 0.14], 0.12, BRONZE, M); b.sph(0.125, BRONZE, -0.78, 1.02, 0.14, M); b.rod([-0.78, 1.02, 0.14], [-0.74, 1.16, 0.44], 0.1, BRONZE, M); b.sph(0.135, DARK, -0.74, 1.17, 0.5, M);
     b.sph(0.18, BRONZE, 0.47, 1.34, 0, M); b.rod([0.47, 1.34, 0], [0.84, 1.38, 0.08], 0.12, BRONZE, M); b.sph(0.125, BRONZE, 0.84, 1.38, 0.08, M); b.rod([0.84, 1.38, 0.08], [0.88, 1.8, 0.12], 0.1, BRONZE, M); b.cyl(0.14, 0.12, 0.1, LIGHT, 0.88, 1.78, 0.12, M); b.rbox(0.23, 0.22, 0.22, 0.07, DARK, 0.88, 1.94, 0.12, M);
-    const cane = []; for (let i = 0; i <= 14; i++) cane.push([-0.74, i * 0.14, 0.5]); for (let i = 1; i <= 7; i++) { const a = Math.PI - i * 0.5; cane.push([-0.52 + Math.cos(a) * 0.22, 1.96 + Math.sin(a) * 0.22, 0.5]); }
-    cane.slice(1).forEach((p, i) => { const c = i % 2 ? '#f7f1ea' : '#cf3b3b'; b.rod(cane[i], p, 0.055, c); b.sph(0.055, c, ...p, { seg: 10 }); });
+    b.only('santa', () => { const cane = []; for (let i = 0; i <= 14; i++) cane.push([-0.74, i * 0.14, 0.5]); for (let i = 1; i <= 7; i++) { const a = Math.PI - i * 0.5; cane.push([-0.52 + Math.cos(a) * 0.22, 1.96 + Math.sin(a) * 0.22, 0.5]); }
+    cane.slice(1).forEach((p, i) => { const c = i % 2 ? '#f7f1ea' : '#cf3b3b'; b.rod(cane[i], p, 0.055, c); b.sph(0.055, c, ...p, { seg: 10 }); }); });
+    b.only('play', () => { b.rod([-0.74, 0, 0.5], [-0.74, 2.02, 0.5], 0.05, GOLD, M); b.sph(0.075, GOLD, -0.74, 2.04, 0.5, { ...M, seg: 12 }); const m = { ...M, seg: 22 }; b.cyl(0.1, 0.17, 0.08, GOLD, -0.74, 2.1, 0.5, m); b.cyl(0.055, 0.12, 0.2, GOLD, -0.74, 2.22, 0.5, m); b.cyl(0.1, 0.1, 0.035, GOLD, -0.74, 2.33, 0.5, m); b.sph(0.125, GOLD, -0.74, 2.44, 0.5, m); });      // a golden pawn on a staff
 
     // the head: big nose, cross eyebrows, a monocle and a moustache that curls up at both ends
     b.sph(0.31, FACE, 0, 1.88, 0.03, { seg: 24, s: [1, 1.06, 0.95] }); b.sph(0.085, '#d98f78', 0, 1.85, 0.36, { seg: 14 });
@@ -49,9 +51,9 @@ export function buildStatue({ scene, canvasTex, mat, MAT, ob, floorCircle }) {
     b.tor(0.085, 0.014, GOLD, 0.12, 1.93, 0.325, M);
 
     // the crown of icicles
-    b.cyl(0.31, 0.3, 0.13, GOLD, 0, 2.13, 0.02, { ...M, seg: 28 }); b.sph(0.27, SNOW, 0, 2.18, 0.02, { s: [1, 0.35, 1] });
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, h = i % 2 ? 0.3 : 0.52; b.cone(0.075, h, ICE, Math.sin(a) * 0.27, 2.18 + h / 2, 0.02 + Math.cos(a) * 0.27, { seg: 6 }); if (i % 2) b.sph(0.03, '#d8453f', Math.sin(a) * 0.315, 2.13, 0.02 + Math.cos(a) * 0.315, { seg: 8 }); }
-    for (const [x, y, z, w] of [[-0.45, 1.5, -0.04, 0.17], [0.47, 1.5, -0.04, 0.16], [0.88, 2.06, 0.12, 0.1], [0, 1.6, -0.28, 0.24]]) b.sph(w, SNOW, x, y, z, { seg: 12, s: [1, 0.36, 0.9] });
+    b.cyl(0.31, 0.3, 0.13, GOLD, 0, 2.13, 0.02, { ...M, seg: 28 }); b.sph(0.27, SNOW, 0, 2.18, 0.02, { s: [1, 0.35, 1], only: 'snow' }); b.sph(0.27, '#a8433f', 0, 2.18, 0.02, { s: [1, 0.35, 1], only: 'green' });
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, h = i % 2 ? 0.3 : 0.52; b.cone(0.075, h, ICE, Math.sin(a) * 0.27, 2.18 + h / 2, 0.02 + Math.cos(a) * 0.27, { seg: 6, only: 'snow' }); b.cone(0.07, h * 0.8, GOLD, Math.sin(a) * 0.27, 2.18 + h * 0.4, 0.02 + Math.cos(a) * 0.27, { ...M, seg: 6, only: 'green' }); if (i % 2) b.sph(0.03, '#d8453f', Math.sin(a) * 0.315, 2.13, 0.02 + Math.cos(a) * 0.315, { seg: 8 }); }
+    for (const [x, y, z, w] of [[-0.45, 1.5, -0.04, 0.17], [0.47, 1.5, -0.04, 0.16], [0.88, 2.06, 0.12, 0.1], [0, 1.6, -0.28, 0.24]]) b.sph(w, SNOW, x, y, z, { seg: 12, s: [1, 0.36, 0.9], only: 'snow' });
   });
   b.done(root);
 

@@ -1,8 +1,8 @@
 // Christmas Kitchen on the phone: one room full of counters, one pair of hands each, and tickets that will not wait.
 // The rules (what a square of the kitchen does) are in shared/kitchen.js: this phone uses them to show your own move at once, the server has the last word.
-import { THREE, batch, label, mat, clamp, lerp, dispose } from '../stage.js?v=25';
+import { THREE, batch, label, mat, clamp, lerp, dispose } from '../stage.js?v=26';
 import { PLANS, CELL, CRATE, PART, HOW, NAME, CHOPS, stations, heat, dish, done, use } from '../shared/kitchen.js';
-import { el, signed } from './kit.js?v=25';
+import { el, signed } from './kit.js?v=26';
 export const stage = true;
 const PI = Math.PI, ICON = { dough: '🟤', turkey: '🦃', carrot: '🥕', apple: '🍎', potato: '🥔', chop: '🔪', oven: '🔥', stove: '🍲' }, RAW = { cookies: 'dough', roast: 'turkey', carrots: 'carrot', apples: 'apple', mash: 'potato' }, DISH = { cookies: '🍪', roast: '🍗', carrots: '🥕', apples: '🍎', mash: '🥣' };
 const TOP = 0.86, GREEN = '#2c6e52', MARBLE = '#f1e4cf', WOOD = '#b5793f', BRASS = '#d9a441';

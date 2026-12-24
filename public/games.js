@@ -1,8 +1,8 @@
 // The game panel: who is at the table, your cards, whose turn it is, and the buttons.
 // The rules live on the server (src/games/). This file only shows what the server sent and sends back what you pressed.
-import { el } from './ui.js?v=25';
-import { fill, part, listed, rank } from './play/kit.js?v=25';
-import { createBanter } from './banter.js?v=25';
+import { el } from './ui.js?v=26';
+import { fill, part, listed, rank } from './play/kit.js?v=26';
+import { createBanter } from './banter.js?v=26';
 
 // ───────── shared looks: card colours, pictures and the race board (tabletop.js draws the same things in 3D) ─────────
 export const SUIT = { r: { c: '#cf3b3b', name: 'red', mark: '●' }, g: { c: '#2c8a50', name: 'green', mark: '▲' }, y: { c: '#b97a08', name: 'gold', mark: '★' }, b: { c: '#2f86b8', name: 'ice blue', mark: '❄' }, w: { c: '#2b2c44', name: 'wild', mark: '✦' } };
@@ -95,11 +95,11 @@ export function createGames(app) {
 
   // ───────── games with a file of their own ─────────
   // a game can bring a stylesheet of its own: play/<id>.css, with "export const css = true" in its file
-  const styles = (id) => new Promise((ok) => { const l = el('link', { rel: 'stylesheet', href: `/play/${id}.css?v=25` }); l.onload = l.onerror = ok; document.head.append(l); });
+  const styles = (id) => new Promise((ok) => { const l = el('link', { rel: 'stylesheet', href: `/play/${id}.css?v=26` }); l.onload = l.onerror = ok; document.head.append(l); });
   const mods = {}; let play = null, early = [];             // play = the round this phone is showing: { id, round, M, api }. early = fast messages that came in before the file was there
   function need(id) {
     if (mods[id]?.default) return mods[id]; if (VIEW[id] || info[id].soon) return null;
-    if (!mods[id]) mods[id] = import(`./play/${id}.js?v=25`).then(async (m) => { await Promise.all([m.stage && app.stage.load(), m.css && styles(id)]); mods[id] = m; run(id, false); after(id); }).catch((e) => { console.error(e); delete mods[id]; app.toast('That game did not load. Check your internet and open it again.'); });
+    if (!mods[id]) mods[id] = import(`./play/${id}.js?v=26`).then(async (m) => { await Promise.all([m.stage && app.stage.load(), m.css && styles(id)]); mods[id] = m; run(id, false); after(id); }).catch((e) => { console.error(e); delete mods[id]; app.toast('That game did not load. Check your internet and open it again.'); });
     return null;
   }
   const staged = () => !!(play?.M.stage && play.api.shown());

@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { drawCircle } from './draw.js';
 import { hashPin, randomId, cleanName } from './auth.js';
 import * as T from './games/tables.js';
+import * as N from './night.js';
 import { PAY, SHOP, MOVES } from '../public/shared/shop.js';
 
 export const MAX_MEMBERS = 10;
@@ -15,6 +16,8 @@ const COSTUMES = ['tiger', 'bunny', 'bear', 'cat', 'bob', 'tropical', 'office', 
 const HAIRSTYLES = ['long', 'short'];
 const STYLES = ['story', 'anime', 'clay', 'paper', 'doll'];   // how the character is made (public/people.js)
 const KINDS = ['hint', 'task', 'note'];
+const LOOKS = ['snow', 'green'];
+const SONGS = 8;             // how many tunes the gramophone knows (CAROLS in public/house.js)
 const MAX_TASKS = 3;         // how many tasks a Santa can set for their giftee in one draw (hints have no limit)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
@@ -38,10 +41,14 @@ export function cleanChar(c) {
   if (typeof c.preset === 'string' && /^[a-z0-9-]{1,20}$/.test(c.preset)) o.preset = c.preset;
   return o;
 }
-export function cleanSettings(s, old = {}) {
-  s = s && typeof s === 'object' ? s : {};
+// Without old settings this is a new house, and only then the page may say what kind of house it is. Later that has a message of its own (case 'kind').
+const TITLE = { santa: 'Our Secret Santa', games: 'Our games house' };       // for a house without a name of its own
+export function cleanSettings(s, before = null) {
+  s = s && typeof s === 'object' ? s : {}; const old = before || {}, kind = (before || s).kind === 'games' ? 'games' : 'santa', look = s.look ?? old.look;
   return {
-    title: line(s.title ?? old.title, 40) || 'Our Secret Santa',
+    kind,                                    // santa = names, giftees and a reveal · games = just for playing together
+    look: LOOKS.includes(look) ? look : LOOKS[0],       // what a games house looks like (a Secret Santa house is always in the snow)
+    title: line(s.title ?? old.title, 40) || TITLE[kind],
     budget: line(s.budget ?? old.budget, 30),
     exchangeAt: isoDate(s.exchangeAt ?? old.exchangeAt),
     revealAt: isoDate(s.revealAt ?? old.revealAt),
@@ -104,7 +111,8 @@ export class HouseRoom extends DurableObject {
     this.sql.exec('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); this.kv.set(k, v);
   }
   settings() { try { return JSON.parse(this.get('settings', '{}')); } catch { return {}; } }
-  phase() { return this.get('phase', 'lobby'); }
+  phase() { return this.get('phase', 'lobby'); }              // a games house always stays in the lobby: nobody draws names there, and people can come and go
+  games() { return this.settings().kind === 'games'; }
   drawNo() { return +this.get('draw', '0'); }
   owner() { return this.get('owner'); }
   member(sub) { return sub ? this.one('SELECT * FROM members WHERE sub = ?', sub) : null; }
@@ -118,15 +126,29 @@ export class HouseRoom extends DurableObject {
   snowman(sub) {
     const rows = this.rows('SELECT piece, sub, name, day FROM snowman ORDER BY piece'), t = this.today();
     return { n: rows.length, today: rows.some(r => r.sub === sub && r.day === t),
-      names: this.phase() === 'revealed' ? rows.map(r => { const m = this.member(r.sub); return m ? m.name : r.name; }) : null };
+      names: this.phase() === 'revealed' || this.games() ? rows.map(r => { const m = this.member(r.sub); return m ? m.name : r.name; }) : null };
   }
   // the record player in the living room: which carol is on and when it started (everyone hears it in step)
   music() { try { const m = JSON.parse(this.get('music', 'null')); return m && m.song ? m : null; } catch { return null; } }
   bought(sub) { return this.phase() !== 'lobby' && !!this.one('SELECT 1 AS x FROM gifts WHERE sub = ? AND draw = ?', sub, this.drawNo()); }
 
+  // Game night (only in a games house): the running or last one, and who won the ones before. The rules are in night.js
+  night() { try { return JSON.parse(this.get('night', 'null')); } catch { return null; } }
+  champs() { try { return JSON.parse(this.get('champs', '[]')); } catch { return []; } }
+  nightMsg(n, what) { return { t: 'night', what, night: N.view(n, s => this.slotOf(s)), champs: this.champsView() }; }
+  champsView() { return this.champs().map(c => ({ ts: c.ts, n: c.n, who: c.who.map(w => { const m = this.member(w.sub); return { slot: m ? m.slot : null, name: m ? m.name : w.name, pts: w.pts }; }) })); }
+  // save it, tell everybody, and when it is over write the champions on the shelf (the last ten stay there)
+  nightChanged(n, what) {
+    if (n.state === 'done') {
+      const pts = new Map(N.standings(n).map(p => [p.who, p.pts])), who = N.champions(n).map(sub => ({ sub, name: this.member(sub)?.name || '', pts: pts.get(sub) }));
+      if (who.length) this.set('champs', JSON.stringify([{ ts: Date.now(), n: N.counted(n), who }, ...this.champs()].slice(0, 10)));
+    }
+    this.set('night', JSON.stringify(n)); this.toAll(this.nightMsg(n, what));
+  }
+
   roomInfo() {
     const s = this.settings();
-    return { code: this.get('code'), title: s.title, budget: s.budget, exchangeAt: s.exchangeAt, revealAt: s.revealAt, tz: s.tz || 0, lastSeen: !!s.lastSeen,
+    return { code: this.get('code'), kind: s.kind || 'santa', look: s.look || LOOKS[0], title: s.title, budget: s.budget, exchangeAt: s.exchangeAt, revealAt: s.revealAt, tz: s.tz || 0, lastSeen: !!s.lastSeen,
       phase: this.phase(), draw: this.drawNo(), max: MAX_MEMBERS, host: this.get('ownerName'), gifts: this.giftCount() };
   }
   pub(m) {
@@ -255,7 +277,7 @@ export class HouseRoom extends DurableObject {
     return { t: 'welcome', now: Date.now(), you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest', bought: this.bought(sub) },
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
       giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub), tasks: this.tasksOf(sub),
-      music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), now: Date.now(),
+      music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), night: this.games() ? N.view(this.night(), s => this.slotOf(s)) : null, champs: this.champsView(), now: Date.now(),
       tables: Object.keys(T.GAMES).flatMap(id => { try { const t = this.table(id); return T.blank(t) ? [] : [{ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined, talk: T.talkers(t).includes(sub) ? t.talk : undefined }]; } catch (e) { console.error(`table ${id}:`, e); return []; } }),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
   }
@@ -271,7 +293,7 @@ export class HouseRoom extends DurableObject {
   // a finished task that was taken down again stays in the table as 'gone': nobody sees it, but it still counts, so nobody can hand out more than MAX_TASKS stars
   tasksOf(sub) { return { set: this.one('SELECT COUNT(*) AS n FROM drops WHERE author = ? AND draw = ? AND kind = \'task\'', sub, this.drawNo()).n, max: MAX_TASKS }; }
   dropVisible(d, viewer) {
-    if (d.status === 'gone') return false;
+    if (d.status === 'gone' || this.games()) return false;            // hints and tasks belong to Secret Santa. They are kept, in case the house is changed back
     if (d.santa && d.draw !== this.drawNo()) return false;            // signed by a Santa from an old draw
     if (d.private && d.target !== viewer && d.author !== viewer) return false;
     return true;
@@ -328,7 +350,8 @@ export class HouseRoom extends DurableObject {
     if (r.ended && !r.walkover && !r.practice) {
       for (const sub of t.winners) this.sql.exec('INSERT INTO game_wins (sub, game, wins) VALUES (?, ?, 1) ON CONFLICT(sub, game) DO UPDATE SET wins = wins + 1', sub, t.id);
       if (t.winners.length) this.toAll({ t: 'wins', ...this.wins() });
-      this.pay(t);
+      const c = this.pay(t), n = this.night();              // whoever gets coins for this round also gets points for the Game night
+      if (n && this.games() && N.count(n, t.id, t.round, c, t.winners.filter(s => this.member(s)), id => this.table(id).round)) this.nightChanged(n, n.state === 'done' ? 'end' : 'game');
     }
     if (r.ended && !r.practice) this.frame(T.trophy(t));
     await this.schedule();
@@ -342,13 +365,14 @@ export class HouseRoom extends DurableObject {
   gallery() { return this.rows('SELECT name, word, d, ts FROM gallery ORDER BY id DESC'); }
   // coins for a game that was played to the end: ten for a win, two for everybody else who is still at the table
   pay(t) {
-    const c = [];
+    const c = [], who = [];
     for (const sub of new Set(t.players)) {
       const won = t.winners.includes(sub), m = won || t.seats.includes(sub) ? this.member(sub) : null; if (!m) continue;
-      const lucky = won && m.luck ? 1 : 0, n = won ? PAY.win * (lucky ? PAY.luck : 1) : PAY.play;
+      who.push(sub); const lucky = won && m.luck ? 1 : 0, n = won ? PAY.win * (lucky ? PAY.luck : 1) : PAY.play;
       this.sql.exec('UPDATE members SET coins = coins + ?, luck = 0 WHERE sub = ?', n, sub); c.push([m.slot, (m.coins || 0) + n, n, lucky]);
     }
     if (c.length) this.toAll({ t: 'coins', id: t.id, round: t.round, c });
+    return who;
   }
   // Somebody in front of the television sees a game live without going there. Who watches what is noted on their connection, so it
   // also survives the house going to sleep; "eyes" is only a quick copy of those notes.
@@ -394,6 +418,7 @@ export class HouseRoom extends DurableObject {
     }
     await this.schedule();
   }
+  undraw() { this.sql.exec('DELETE FROM pairs'); this.set('phase', 'lobby'); this.set('draw', this.drawNo() + 1); }      // old Santa hints + mail belong to the old draw
   reveal() {
     this.set('phase', 'revealed');
     this.toAll({ t: 'phase', phase: 'revealed', room: this.roomInfo(), pairs: this.publicPairs(), snowman: this.snowman(null) });
@@ -466,7 +491,7 @@ export class HouseRoom extends DurableObject {
       }
       case 'music': {                            // someone pressed the record player: next carol (0 = off)
         if (this.limited(sub, 'music', 1, 3)) return;
-        const song = Math.max(0, Math.min(4, Math.floor(+m.song) || 0)), at = Date.now();
+        const song = Math.max(0, Math.min(SONGS, Math.floor(+m.song) || 0)), at = Date.now();
         this.set('music', JSON.stringify({ song, at, slot }));
         this.toAll({ t: 'music', song, at, slot }); return;
       }
@@ -568,6 +593,7 @@ export class HouseRoom extends DurableObject {
       }
       case 'drop': {
         if (slow('drop')) return;
+        if (this.games()) return err('Hints and tasks are for Secret Santa houses.');
         if (this.one('SELECT COUNT(*) AS n FROM drops WHERE status != \'gone\'').n >= 120) return err('The house is full of notes! Remove some old ones first.');
         const kind = KINDS.includes(m.kind) ? m.kind : 'note', text = para(m.text, 280);
         if (!text) return err('Write something first.');
@@ -633,6 +659,7 @@ export class HouseRoom extends DurableObject {
       }
       case 'draw': {
         if (!admin || phase !== 'lobby') return;
+        if (this.games()) return err('This is a games house. Turn it into a Secret Santa house first.');
         const subs = this.members().map(x => x.sub);
         if (subs.length < 3) return err('You need at least 3 people in the house to draw names.');
         const pairs = drawCircle(subs);
@@ -646,13 +673,36 @@ export class HouseRoom extends DurableObject {
       }
       case 'undraw': {                           // "redraw": back to the lobby, everyone gets a new giftee on the next draw
         if (!admin || phase === 'lobby') return;
-        this.sql.exec('DELETE FROM pairs'); this.set('phase', 'lobby'); this.set('draw', this.drawNo() + 1);   // old Santa hints + mail belong to the old draw
+        this.undraw();
         await this.schedule();
         const room = this.roomInfo();
         this.toEach(s => ({ t: 'phase', phase: 'lobby', room, redraw: true, giftee: null, drops: this.dropsFor(s), mail: { giftee: [], santa: [] } }));
         return;
       }
       case 'reveal': if (!admin || phase !== 'drawn') return; this.reveal(); await this.schedule(); return;
+      case 'kind': {                             // Secret Santa house ↔ games house. People, characters, coins, wins and the chat stay
+        const s = this.settings(), kind = m.kind === 'games' ? 'games' : 'santa';
+        if (!admin || kind === (s.kind || 'santa')) return;
+        if (phase === 'drawn') return err('The names are drawn. Do the reveal first, or cancel the draw.');
+        if (phase === 'revealed') this.undraw();
+        this.set('settings', JSON.stringify({ ...s, kind, title: s.title === TITLE[s.kind || 'santa'] ? TITLE[kind] : s.title })); this.set('music', 'null'); this.set('night', 'null');
+        await this.schedule();
+        const room = this.roomInfo();
+        this.toEach(x => ({ t: 'kind', room, drops: this.dropsFor(x), tasks: this.tasksOf(x), snowman: this.snowman(x) }));
+        return;
+      }
+      case 'night': {                            // Game night: the host starts it with a list of games, goes on to the next one, or ends it
+        if (!admin || !this.games()) return;
+        if (this.limited(sub, 'night', 1, 4)) return;
+        const n = this.night(), on = N.current(n), roundOf = id => this.table(id).round;
+        if (m.op === 'start') {
+          if (on) return err('A Game night is already going on.');
+          const r = N.start(m.games, id => Object.hasOwn(T.GAMES, id), roundOf); if (r.error) return err(r.error);
+          this.nightChanged(r.night, 'start');
+        } else if (m.op === 'skip' && on && m.id === on) { N.skip(n, roundOf); this.nightChanged(n, n.state === 'done' ? 'end' : 'skip'); }     // (the id: two quick taps don't skip two games)
+        else if (m.op === 'stop' && on) { N.stop(n); this.nightChanged(n, 'end'); }
+        return;
+      }
       case 'pin': {                              // a guest forgot their PIN: the host gets a new one to pass on. Everybody in the house is told.
         if (!admin) return;
         if (this.limited(sub, 'pin', 0.2, 5)) return err('Slow down a little 🙂');
@@ -674,6 +724,7 @@ export class HouseRoom extends DurableObject {
         this.sql.exec('DELETE FROM drops WHERE author = ? OR target = ?', t.sub, t.sub);
         this.sql.exec('DELETE FROM gifts WHERE sub = ?', t.sub);
         this.pos.delete(t.sub);
+        const n = this.night(); if (n) { N.forget(n, t.sub); this.set('night', JSON.stringify(n)); this.toAll(this.nightMsg(n, 'gone')); }
         for (const w of this.ctx.getWebSockets(t.sub)) { this.send(w, { t: 'kicked' }); try { w.close(4001, 'removed'); } catch {} }
         this.toAll({ t: 'gone', slot: t.slot });
         if (t.kind !== 'guest') this.ctx.waitUntil(this.env.USERS.get(this.env.USERS.idFromName(t.sub)).removeRoom(this.get('code')).catch(() => {}));

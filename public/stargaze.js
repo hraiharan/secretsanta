@@ -2,11 +2,11 @@
 // buildDeck() is used twice: for the real deck next to the house, and for the bit of it around you while you look at the sky.
 // The sky is a real one: the winter stars at their true places, looking south late on a December evening. The northern lights (aurora.js) dance in it.
 import * as THREE from 'three';
-import { el } from './ui.js?v=25';
-import { batch, bakeChar, dispose } from './kit3d.js?v=25';
-import { part } from './play/kit.js?v=25';
-import { createAurora } from './aurora.js?v=25';
-import './arch.js?v=25';                                                  // it brings the glass for the railing
+import { el } from './ui.js?v=26';
+import { batch, bakeChar, dispose } from './kit3d.js?v=26';
+import { part } from './play/kit.js?v=26';
+import { createAurora } from './aurora.js?v=26';
+import './arch.js?v=26';                                                  // it brings the glass for the railing
 
 const WOOD = '#9a6a45', PLANK = ['#a8764e', '#9c6c46', '#b07f56', '#a2714a'], DARK = '#4d3223', SNOW = '#f4f8fc', BRASS = '#d9a441', RED = '#c8373b', GREEN = '#2f6b5c', TAU = Math.PI * 2;
 // In the deck's own directions −z is where everybody looks. DOOR = the gap in the railing where the stairs arrive.
@@ -25,7 +25,7 @@ export function buildDeck(b) {
   const at = (a, y) => [Math.cos(a) * DECK.rail, y, Math.sin(a) * DECK.rail];
   POSTS.forEach((a, i) => {
     b.box(0.05, 0.9, 0.05, STEEL, ...at(a, 0.45), { ry: -a }); if (!i) return; const p = POSTS[i - 1], m = (a + p) / 2, l = 2 * DECK.rail * Math.sin((a - p) / 2), q = DECK.rail * Math.cos((a - p) / 2);
-    b.at(Math.cos(m) * q, 0, Math.sin(m) * q, Q - m, () => { b.box(l + 0.03, 0.045, 0.075, STEEL, 0, 0.9, 0); b.box(l, 0.03, 0.03, STEEL, 0, 0.1, 0); b.box(l - 0.08, 0.72, 0.014, '#ffffff', 0, 0.5, 0, { m: 'glass' }); b.rbox(l + 0.02, 0.055, 0.1, 0.022, SNOW, 0, 0.945, 0); });
+    b.at(Math.cos(m) * q, 0, Math.sin(m) * q, Q - m, () => { b.box(l + 0.03, 0.045, 0.075, STEEL, 0, 0.9, 0); b.box(l, 0.03, 0.03, STEEL, 0, 0.1, 0); b.box(l - 0.08, 0.72, 0.014, '#ffffff', 0, 0.5, 0, { m: 'glass' }); b.rbox(l + 0.02, 0.055, 0.1, 0.022, SNOW, 0, 0.945, 0, { only: 'snow' }); });
   });
   // two long benches with blankets on them
   for (const z of [-1.2, 0.15]) {

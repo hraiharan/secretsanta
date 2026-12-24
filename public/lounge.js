@@ -2,10 +2,10 @@
 // a notice board, a camera for group photos, and a cat. This file builds the furniture; lounge-ui.js has the panels you press on
 // and house.js decides what happens when you walk up to something.
 import * as THREE from 'three';
-import { batch, label } from './kit3d.js?v=25';
-import { drawTV } from './tv.js?v=25';
-import { skins } from './surfaces.js?v=25';
-import * as A from './arch.js?v=25';
+import { batch, label } from './kit3d.js?v=26';
+import { drawTV } from './tv.js?v=26';
+import { skins } from './surfaces.js?v=26';
+import * as A from './arch.js?v=26';
 
 const WOOD = '#9a6a45', DARK = '#5a3a26', BRASS = '#e0aa45', CREAM = '#fff6e0', SNOW = '#f7fbff', PINE = '#1f4d3f', Q = Math.PI / 2, TAU = Math.PI * 2;
 
@@ -49,7 +49,7 @@ export function buildLounge({ hall, HALL, canvasTex, ob, obC, lite }) {
     b.rod([-0.46, 0.2, 0.42], [0.44, 0.24, 0.36], 0.075, '#4a2e1e'); b.rod([-0.4, 0.2, 0.24], [0.46, 0.2, 0.28], 0.07, '#3b2417'); b.rod([-0.3, 0.33, 0.34], [0.34, 0.36, 0.4], 0.065, '#5a3a26'); for (const s of [-1, 1]) { b.sph(0.076, '#c98d5a', s * 0.46, s > 0 ? 0.24 : 0.2, s > 0 ? 0.36 : 0.42, { s: [0.25, 1, 1], seg: 10 }); b.box(0.04, 0.3, 0.04, '#2a2c30', s * 0.55, 0.22, 0.62); b.sph(0.035, BRASS, s * 0.55, 0.39, 0.62, { m: 'metal', seg: 10 }); }
     b.box(0.9, 0.02, 0.4, '#ff7a26', 0, 0.15, 0.33, { m: 'glow' });
     // the garland: leaves, berries and little lights along the mantelpiece
-    for (let i = 0; i <= 30; i++) { const x = -1.6 + i * 3.2 / 30, y = 1.9 - Math.abs(Math.sin(i / 30 * Math.PI * 3)) * 0.17; b.sph(0.085, ['#2f6d43', '#3c8150', '#275c39'][i % 3], x, y, 0.94, { s: [1.1, 0.8, 0.7], seg: 8 }); if (i % 3 === 1) b.sph(0.032, '#d33a35', x, y + 0.01, 1.01, { seg: 8 }); if (i % 3 === 0) b.sph(0.024, '#ffe2a0', x, y - 0.03, 1.01, { m: 'glow', seg: 6 }); }
+    b.only('santa', () => { for (let i = 0; i <= 30; i++) { const x = -1.6 + i * 3.2 / 30, y = 1.9 - Math.abs(Math.sin(i / 30 * Math.PI * 3)) * 0.17; b.sph(0.085, ['#2f6d43', '#3c8150', '#275c39'][i % 3], x, y, 0.94, { s: [1.1, 0.8, 0.7], seg: 8 }); if (i % 3 === 1) b.sph(0.032, '#d33a35', x, y + 0.01, 1.01, { seg: 8 }); if (i % 3 === 0) b.sph(0.024, '#ffe2a0', x, y - 0.03, 1.01, { m: 'glow', seg: 6 }); } });
     for (const [x, h] of [[-1.38, 0.3], [-1.24, 0.2], [1.3, 0.26]]) { b.cyl(0.04, 0.04, h, CREAM, x, 1.96 + h / 2, 0.55, { seg: 10 }); b.sph(0.03, '#ffd98a', x, 1.99 + h, 0.55, { m: 'glow', s: [0.7, 1.5, 0.7], seg: 8 }); }
     b.at(1.08, 1.96, 0.55, -0.2, () => { b.rbox(0.24, 0.28, 0.12, 0.05, '#7b4b2c', 0, 0.14, 0); b.cyl(0.09, 0.09, 0.02, CREAM, 0, 0.16, 0.06, { rx: Q }); b.box(0.012, 0.06, 0.01, '#23243a', 0, 0.185, 0.075); b.box(0.05, 0.012, 0.01, '#23243a', 0.02, 0.16, 0.075); });
     b.box(1.64, 1.02, 0.05, STEEL, 0, 2.52, 0.57); b.box(1.56, 0.94, 0.055, BRASS, 0, 2.52, 0.58, { m: 'metal' }); b.box(1.5, 0.88, 0.055, CREAM, 0, 2.52, 0.6);
@@ -200,10 +200,14 @@ export function buildLounge({ hall, HALL, canvasTex, ob, obC, lite }) {
       if (i === 3) { A.plant(b, -0.32, 0.2, 0.5, { kind: 'snake', c: '#3f8fb0', y }); b.rbox(0.36, 0.22, 0.18, 0.03, '#a8343a', 0.24, y + 0.11, 0.2, { m: 'satin' }); b.cyl(0.066, 0.066, 0.02, CREAM, 0.16, y + 0.11, 0.295, { rx: Q, seg: 16 }); for (const q of [0.07, 0.11, 0.15]) b.box(0.13, 0.012, 0.01, BRASS, 0.32, y + q, 0.293); }
     } }));
     // the tree in the corner by the window, with parcels under it
-    const TX = -9.35, TZ = 11.55; b.cyl(0.09, 0.11, 0.3, DARK, TX, 0.15, TZ); [[0.86, 0.62, 0.5], [0.76, 0.6, 0.82], [0.64, 0.56, 1.13], [0.5, 0.52, 1.43], [0.36, 0.46, 1.72], [0.21, 0.36, 1.99]].forEach(([R, h, y], j) => {
+    const TX = -9.35, TZ = 11.55; b.only('santa', () => { b.cyl(0.09, 0.11, 0.3, DARK, TX, 0.15, TZ); [[0.86, 0.62, 0.5], [0.76, 0.6, 0.82], [0.64, 0.56, 1.13], [0.5, 0.52, 1.43], [0.36, 0.46, 1.72], [0.21, 0.36, 1.99]].forEach(([R, h, y], j) => {
       b.cone(R, h, ['#235a38', '#2b6841', '#265f3b', '#307049'][j % 4], TX, y, TZ, { seg: 18 }); b.cone(R * 0.97, h * 0.5, ['#2f7348', '#3a8154'][j % 2], TX, y + h * 0.02, TZ, { seg: 9, ry: j }); b.tor(R * 0.72, 0.012, BRASS, TX, y - h * 0.2, TZ, { rx: Q + 0.05, m: 'metal', seg: 30 });
       const n = 9 - j; for (let i = 0; i < n; i++) { const a = i * TAU / n + j * 0.5; b.sph(0.052, ['#d94141', '#f2b544', '#e9f1f4', '#3f8fb0'][(i + j) % 4], TX + Math.cos(a) * R * 0.93, y - h * 0.42, TZ + Math.sin(a) * R * 0.93, { seg: 10, m: 'satin' }); const c = a + 0.35; b.sph(0.024, '#ffe2a0', TX + Math.cos(c) * R * 0.74, y - h * 0.2, TZ + Math.sin(c) * R * 0.74, { m: 'glow', seg: 6 }); } }); for (let i = 0; i < 5; i++) b.cone(0.055, 0.17, '#ffe08a', TX + Math.cos(i * TAU / 5 + Q) * 0.09, 2.4 + Math.sin(i * TAU / 5 + Q) * 0.09, TZ, { rz: i * TAU / 5, seg: 4, m: 'glow' });
-    for (const [x, z, s, c, k] of [[TX - 0.62, TZ + 0.42, 0.34, '#d94141', 0.3], [TX - 0.1, TZ + 0.78, 0.26, '#3f8fb0', -0.2], [TX + 0.42, TZ + 0.62, 0.3, '#f2b544', 0.5]]) b.at(x, 0, z, k, () => { b.box(s, s * 0.8, s, c, 0, s * 0.4, 0); b.box(s * 0.16, s * 0.81, s * 1.01, CREAM, 0, s * 0.405, 0); b.box(s * 1.01, s * 0.81, s * 0.16, CREAM, 0, s * 0.405, 0); });
+    for (const [x, z, s, c, k] of [[TX - 0.62, TZ + 0.42, 0.34, '#d94141', 0.3], [TX - 0.1, TZ + 0.78, 0.26, '#3f8fb0', -0.2], [TX + 0.42, TZ + 0.62, 0.3, '#f2b544', 0.5]]) b.at(x, 0, z, k, () => { b.box(s, s * 0.8, s, c, 0, s * 0.4, 0); b.box(s * 0.16, s * 0.81, s * 1.01, CREAM, 0, s * 0.405, 0); b.box(s * 1.01, s * 0.81, s * 0.16, CREAM, 0, s * 0.405, 0); }); });
+    // in a games house a fig tree stands there, next to a low table full of board games
+    b.only('play', () => { A.plant(b, TX - 0.12, TZ - 0.18, 1.25, { kind: 'fig', seed: 5, c: '#e9dfc8' }); b.at(TX - 0.1, 0, TZ + 0.66, 0.12, () => { b.rbox(0.92, 0.05, 0.46, 0.02, '#a87448', 0, 0.36, 0, wood); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.box(0.05, 0.34, 0.05, STEEL, i * 0.4, 0.17, j * 0.18);
+      [['#c43a3a', 0.4, 0.3, 0.05], ['#2f7f9e', 0.36, 0.3, -0.12], ['#f2b544', 0.38, 0.28, 0.16], ['#7a57b8', 0.32, 0.26, -0.06]].forEach(([c, w, d, k], i) => { b.box(w, 0.07, d, c, -0.2, 0.425 + i * 0.074, 0, { ry: k }); b.box(w * 0.6, 0.03, 0.004, CREAM, -0.2, 0.425 + i * 0.074, d / 2 + 0.003, { ry: k }); });
+      b.box(0.34, 0.02, 0.34, '#f4ead2', 0.24, 0.395, 0.01, { ry: 0.3 }); b.at(0.24, 0.405, 0.01, 0.3, () => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) b.box(0.08, 0.004, 0.08, '#8a5230', -0.12 + i * 0.08, 0.002, -0.12 + j * 0.08); for (const [x, z, c] of [[-0.12, 0.04, '#c43a3a'], [0.04, -0.04, '#fffaf0'], [0.12, 0.12, '#c43a3a'], [-0.04, -0.12, '#fffaf0']]) { b.cone(0.026, 0.07, c, x, 0.04, z, { seg: 10 }); b.sph(0.02, c, x, 0.078, z, { seg: 8 }); } }); }); });
     // a rubber plant in the far corner, a small one by the glass
     A.plant(b, -17.95, 21.0, 1.08, { kind: 'fig', seed: 3 }); A.plant(b, -14.2, 21.0, 0.8, { kind: 'monstera', seed: 8, c: '#3d4046' }); A.floorLamp(b, -13.42, 18.72, { h: 1.55 });
     // coats by the door

@@ -6,6 +6,6 @@
     "dev": "npx wrangler@4.150.0 dev --port 8787",
     "dev:phone": "npx wrangler@4.150.0 dev --port 8787 --ip 0.0.0.0",
     "deploy": "npx wrangler@4.150.0 deploy",
-    "test": "node test/draw.test.mjs && node test/games.test.mjs && node test/stuck.test.mjs && node test/house.test.mjs && node test/ws.test.mjs && node test/net.test.mjs && node test/extras.test.mjs && node test/banter.test.mjs"
+    "test": "node test/draw.test.mjs && node test/night.test.mjs && node test/games.test.mjs && node test/stuck.test.mjs && node test/house.test.mjs && node test/ws.test.mjs && node test/net.test.mjs && node test/extras.test.mjs && node test/banter.test.mjs && node test/playhouse.test.mjs"
   }
 }

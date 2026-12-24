@@ -17,15 +17,18 @@ const publicUser = (s) => s && { name: s.name, pic: s.pic || '', kind: s.kind, r
 
 // ───────── what WhatsApp and others show when somebody shares a link: a picture, the house name and a line about it ─────────
 const day = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00Z'); return iso && !Number.isNaN(+d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : ''; };
-function preview(page, url, { title, text, noindex }) {
-  const tags = { 'og:title': title, 'og:description': text, 'og:url': url.origin + url.pathname, 'og:image': url.origin + '/invite.jpg' };
+function preview(page, url, { title, text, noindex, games }) {
+  const tags = { 'og:title': title, 'og:description': text, 'og:url': url.origin + url.pathname, 'og:image': url.origin + (games === 'green' ? '/invite-garden.jpg' : games ? '/invite-games.jpg' : '/invite.jpg') };
+  if (games) tags['og:image:alt'] = 'A cosy little house with a games tower next to it, and everyone\'s characters';
   const set = { element(e) { const v = tags[e.getAttribute('property')]; if (v) e.setAttribute('content', v); } };
   const r = new HTMLRewriter().on('meta[property^="og:"]', set).on('title', { element(e) { e.setInnerContent(title); } });
   if (noindex) r.on('head', { element(e) { e.append('<meta name="robots" content="noindex">', { html: true }); } });     // a house is private: search engines leave it alone
+  if (games) r.on('#gate .kicker', { element(e) { e.setInnerContent('a games house'); } });
   return r.transform(new Response(page.body, { status: page.status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } }));
 }
 async function inviteText(env, code) {
   const c = await house(env, code).card().catch(() => null); if (!c) return { title: 'Secret Santa House', text: 'Build a little snowy house for your Secret Santa.', noindex: true };
+  if (c.kind === 'games') return { title: `${c.title} 🎲`, text: `${c.host} invites you to play. 26 games, one little house. Tap to come in and pick your character.`, noindex: true, games: c.look };
   const facts = [c.budget && `Gift budget ${c.budget}`, c.exchangeAt && `gifts on ${day(c.exchangeAt)}`].filter(Boolean).join(', ');
   const line = c.phase === 'lobby' ? `${c.host} invites you to a Secret Santa.` : c.phase === 'drawn' ? 'The names are drawn. Come in and leave a hint!' : 'The big secret is out. Merry Christmas!';
   return { title: `${c.title} 🎄`, text: `${line}${facts ? ` ${facts[0].toUpperCase()}${facts.slice(1)}.` : ''}${c.phase === 'lobby' ? ' Tap to come in and pick your character.' : ''}`, noindex: true };

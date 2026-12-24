@@ -1,7 +1,7 @@
 // Snow Soccer on the phone: a floodlit rink, one thumb to skate and one button that is a kick with the ball and a slide without it. My own phone moves me and gives me the ball at once;
 // the server says who was first. A free ball rolls with the same code everywhere (public/shared/soccer.js), so no positions of the ball are ever sent. Both teams see themselves at the bottom.
-import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=25';
-import { el } from './kit.js?v=25';
+import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=26';
+import { el } from './kit.js?v=26';
 import { rink, keeper, fence, glide, ball as start, step, feet, spot, speed, RB, R, REACH, FEET, RUN, CARRY, DASH, STEAL, BACK, DT, POST } from '../shared/soccer.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

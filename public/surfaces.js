@@ -2,7 +2,7 @@
 // in light neutral colours, the first time it is needed; the colour of a part is laid over it. So one plank picture does for cedar,
 // oak and walnut. In a batch (kit3d.js) you use them by name: b.box(…, { m: 'plank' }), after skins('plank', …) has got them ready.
 import * as THREE from 'three';
-import { addSkin, hasSkin } from './kit3d.js?v=25';
+import { addSkin, hasSkin } from './kit3d.js?v=26';
 
 const S = 512, TAU = Math.PI * 2;
 const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };

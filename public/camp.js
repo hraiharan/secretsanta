@@ -2,8 +2,8 @@
 // A corner has a log bench for two and a sign with your name. With coins from the games you make it your own: a rug, fairy lights,
 // a little tree, each in four colours. Everything is melted into a few big meshes, which are made again when somebody changes something.
 import * as THREE from 'three';
-import { batch, GLOW } from './kit3d.js?v=25';
-import { SHOP } from './shared/shop.js?v=25';
+import { batch, GLOW } from './kit3d.js?v=26';
+import { SHOP } from './shared/shop.js?v=26';
 
 const S2 = Math.SQRT1_2, FX = -1, FZ = 16;                                 // counted from the fountain: u = to the right on the screen, v = towards you
 const at = (u, v) => [FX + (u + v) * S2, FZ + (v - u) * S2];
@@ -38,11 +38,11 @@ export function buildCamp({ scene, V, MAT, MOUND, canvasTex, floorCircle, obC, s
     for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.2, c = Math.cos(a), d = Math.sin(a); b.rod([X + c * 0.68, 0.05, Z + d * 0.68], [X - c * 0.05, 1.22 + (i % 3) * 0.07, Z - d * 0.05], 0.098, i % 2 ? '#5a3b28' : '#6b4630', { seg: 9, r2: 0.075 }); }
     b.cyl(0.5, 0.56, 0.07, '#ff6a1f', X, 0.05, Z, { m: 'glow', seg: 18 });
     // firewood, stacked at the open side
-    const [wx, wz] = at(-7.4, 15.4); b.at(wx, 0, wz, Math.PI / 4 + 0.25, () => { for (const [i, n] of [[0, 4], [1, 3], [2, 2]]) for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.27, y = 0.13 + i * 0.225; b.cyl(0.125, 0.125, 1.0, i + k & 1 ? '#7a5236' : '#6b4630', x, y, 0, { rx: Math.PI / 2, seg: 11 }); b.cyl(0.1, 0.1, 0.012, '#dcb488', x, y, 0.503, { rx: Math.PI / 2, seg: 11 }); } b.rbox(0.62, 0.08, 1.02, 0.035, '#f6fafd', 0, 0.75, 0); }); obC(0, wx, wz, 0.62);
+    const [wx, wz] = at(-7.4, 15.4); b.at(wx, 0, wz, Math.PI / 4 + 0.25, () => { for (const [i, n] of [[0, 4], [1, 3], [2, 2]]) for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.27, y = 0.13 + i * 0.225; b.cyl(0.125, 0.125, 1.0, i + k & 1 ? '#7a5236' : '#6b4630', x, y, 0, { rx: Math.PI / 2, seg: 11 }); b.cyl(0.1, 0.1, 0.012, '#dcb488', x, y, 0.503, { rx: Math.PI / 2, seg: 11 }); } b.rbox(0.62, 0.08, 1.02, 0.035, '#f6fafd', 0, 0.75, 0, { only: 'snow' }); }); obC(0, wx, wz, 0.62);
     b.done(root); }
   { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), list = [];                                     // a bank of snow round the back, open where you come in
     for (let d = -112; d <= 112; d += 11) { if (Math.abs(d) < 17) continue; const a = d * Math.PI / 180, dir = -3 * Math.PI / 4 + a, R = CAMP.r + 0.75 + (Math.abs(d * 7) % 5) * 0.05; list.push([X + Math.cos(dir) * R, Z + Math.sin(dir) * R, 0.95 + (Math.abs(d * 13) % 7) * 0.05, 0.55 + (Math.abs(d * 3) % 4) * 0.06, -dir + Math.PI / 2]); }
-    const o = new THREE.InstancedMesh(MOUND, MAT.snow, list.length); list.forEach(([x, z, w, h, yaw], i) => o.setMatrixAt(i, m4.compose(V(x, -0.02, z), q.setFromAxisAngle(V(0, 1, 0), yaw), V(w, h, 0.62)))); o.receiveShadow = true; root.add(o); }
+    const o = new THREE.InstancedMesh(MOUND, MAT.heap, list.length); list.forEach(([x, z, w, h, yaw], i) => o.setMatrixAt(i, m4.compose(V(x, -0.02, z), q.setFromAxisAngle(V(0, 1, 0), yaw), V(w, h, 0.62)))); o.receiveShadow = true; root.add(o); }
   const flames = [], geo = new THREE.LatheGeometry(new THREE.SplineCurve([[0.35, 0], [0.86, 0.1], [1, 0.24], [0.84, 0.45], [0.5, 0.68], [0.2, 0.88], [0.001, 1]].map(q => new THREE.Vector2(...q))).getPoints(16), 14);
   [[0, 0, 0.48, 1.75, '#ff6a1c'], [-0.3, 0.12, 0.3, 1.15, '#ff7a26'], [0.31, 0.1, 0.28, 1.05, '#ff7a26'], [0.02, 0.24, 0.31, 1.2, '#ffa234'], [-0.15, 0.32, 0.19, 0.76, '#ffc452'], [0.13, 0.36, 0.18, 0.66, '#ffe28e']].forEach(([dx, dz, r, h, color], i) => {
     const f = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: i < 3 ? 0.88 : 0.94, depthWrite: false, toneMapped: false }));
@@ -113,5 +113,5 @@ export function buildCamp({ scene, V, MAT, MOUND, canvasTex, floorCircle, obC, s
     if ((smokeIn -= dt) <= 0) { smokeIn = 0.55 + Math.random() * 0.3; fx.smoke(X, 1.9, Z); }
     if (d < 9 && (popIn -= dt) <= 0) { popIn = 0.05 + Math.random() * Math.random() * 0.6; fx.crackle(0.13 * (1 - d / 9)); }
   }
-  return { root, plots, set, update, warm };
+  return { root, plots, set, update, warm, trod };
 }

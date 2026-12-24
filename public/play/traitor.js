@@ -1,5 +1,5 @@
 // Secret Traitor on the phone: your role, the captain's team, help or sabotage, talking and voting.
-import { el, box, choose, talk, typeLine, listed } from './kit.js?v=25';
+import { el, box, choose, talk, typeLine, listed } from './kit.js?v=26';
 
 export const result = (g, ctx) => {
   if (!g.bad) return null; const names = listed(g.bad.map(i => ctx.name(i))), were = g.bad.length > 1 || names === 'You' ? 'were' : 'was';

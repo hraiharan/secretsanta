@@ -4,11 +4,11 @@
 // This file builds what all floors share, like a cut-open model: the slab on its steel beams, two walls with deep windows, the lift,
 // the tables and the signs. What is different on every floor is in floors.js, the building parts are in arch.js.
 import * as THREE from 'three';
-import { batch, liftPortal, addSkin } from './kit3d.js?v=25';
-import { skins } from './surfaces.js?v=25';
-import { TOYS } from './toys.js?v=25';
-import { FLOORS, FELT, HALF, WALL } from './floors.js?v=25';
-import { wall, wallEdges, lit, steelWindow, softShadows, tone, STEEL, STEEL2, BRASS, SNOW, CREAM, WALNUT, WARM } from './arch.js?v=25';
+import { batch, liftPortal, addSkin } from './kit3d.js?v=26';
+import { skins } from './surfaces.js?v=26';
+import { TOYS } from './toys.js?v=26';
+import { FLOORS, FELT, HALF, WALL } from './floors.js?v=26';
+import { wall, wallEdges, lit, steelWindow, softShadows, tone, STEEL, STEEL2, BRASS, SNOW, CREAM, WALNUT, WARM } from './arch.js?v=26';
 
 const CUT = -9.75, TAU = Math.PI * 2, R2 = Math.SQRT2, INK = '#23243a', TH = 0.24;
 export { HALF };
@@ -97,7 +97,7 @@ export function createTower({ C, environment, lite }) {
 
     // the floor itself, painted; everything that stands on it leaves a soft shadow
     function layFloor() { const W = lite ? 1024 : 2048, u = W / (HALF * 2), X = (v) => (v + HALF) * u, tex = canvas(W, W, (g) => {
-      sd = 4200 + n * 77; S.paint(g, { W, u, X, r, places, uv }); if (!roof) { for (const d of [0, 1]) { const q = d ? g.createLinearGradient(0, 0, 1.5 * u, 0) : g.createLinearGradient(0, 0, 0, 1.5 * u); q.addColorStop(0, 'rgba(20,8,10,.5)'); q.addColorStop(0.25, 'rgba(20,8,10,.22)'); q.addColorStop(1, 'rgba(20,8,10,0)'); g.fillStyle = q; g.fillRect(0, 0, W, W); } }
+      sd = 4200 + n * 77; S.paint(g, { W, u, X, r, places, uv, leafy: !!sky?.leafy }); if (!roof) { for (const d of [0, 1]) { const q = d ? g.createLinearGradient(0, 0, 1.5 * u, 0) : g.createLinearGradient(0, 0, 0, 1.5 * u); q.addColorStop(0, 'rgba(20,8,10,.5)'); q.addColorStop(0.25, 'rgba(20,8,10,.22)'); q.addColorStop(1, 'rgba(20,8,10,0)'); g.fillStyle = q; g.fillRect(0, 0, W, W); } }
       const q = g.createRadialGradient(W * 0.5, W * 0.5, W * 0.28, W * 0.5, W * 0.5, W * 0.74); q.addColorStop(0, 'rgba(16,8,16,0)'); q.addColorStop(1, `rgba(16,8,16,${S.vignette ?? 0.34})`); g.fillStyle = q; g.fillRect(0, 0, W, W);
       softShadows(g, X, u, rects, rounds.map(([x, z, R]) => [x, z, R * 0.86]), { a: S.shadow ?? 0.5 }); softShadows(g, X, u, [], seatSpots, { a: 0.3, blur: 0.16, grow: -0.04 });
     });
@@ -133,7 +133,7 @@ export function createTower({ C, environment, lite }) {
       const set = (pub) => { const c = pub?.seats.length || 0, busy = pub?.phase === 'playing', sub = I.soon ? 'Opening soon' : busy ? 'Playing now' : c ? `${c} waiting · ${I.min}–${I.max} players` : `${I.min === I.max ? I.min : I.min + '–' + I.max} players · ${I.time}`; if (sub === st.sub && busy === st.busy && c > 0 === st.wait) return; st.sub = sub; st.busy = busy || c > 0; st.wait = c > 0; tag.redraw(); };
       const t = { id, c: [x, z], seats, group: g, real, topY: real ? 0.79 : H, hit, sprite, set, L }; set(null); tables.push(t); document.fonts?.load(`600 46px ${FO}`).then(() => tag.redraw()).catch(() => {});
     });
-    const ground = layFloor();
+    const ground = layFloor(); let painted = !!sky?.leafy;
 
     // the floor's number and name in big letters on the left wall, its champions on the right
     const [num, word] = S.sign || ['#ffffff', '#ffffff'], [w1, ...w2] = F.name.split(' '), sign = canvas(1024, 512, (g, w, h) => {
@@ -163,19 +163,20 @@ export function createTower({ C, environment, lite }) {
       landing: (slot) => { const k = ((slot % 5) - 2) * 0.62, v = slot > 4 ? -4.6 : -5.4; return uv(k, v); },
       art: art.map(p => p.m), setGallery: (list, mini) => art.forEach((p, i) => { p.list = list.slice(i * 3, i * 3 + 3); p.mini = mini; p.tex.redraw(); }),
       setScores: (by) => { wins = by || {}; board.redraw(); },
-      arrive(night) { sky.night = night; sky.redraw(); T.arrive?.(night, { hemi, sun, lamps, ground }); },
+      // leafy = the garden down there is green. The snow on the roof's own floor is part of its picture, so that one is painted again
+      arrive(night, leafy = !!sky.leafy) { sky.night = night; sky.leafy = leafy; sky.redraw(); if (roof && painted !== leafy) { painted = leafy; ground.material.map.redraw(); } T.arrive?.(night, { hemi, sun, lamps, ground, leafy }); },
       update(dt, t, ppu) { for (const [g, move] of moving) move(g, t); portal.update(dt); T.update?.(dt, t, ground); for (const q of tables) { const h = 40 / ppu; q.sprite.scale.set(h * q.sprite.userData.aspect, h, 1); } },
     };
   }
 
-  // what you see through the windows follows the clock: hills, a wood, and the lights of a village in the snow
-  let sky = null; sky = canvas(1024, 384, (g, w, h) => {
+  // what you see through the windows follows the clock: hills, a wood, and the lights of a village in the snow (or in the green, like the garden)
+  let sky = null; sky = canvas(1024, 384, (g, w, h) => { const leafy = !!sky?.leafy;
     let s = 71; const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, k = Math.max(0, Math.min(1, ((sky?.night ?? 0.3) - 0.3) / 0.6)), mix = (a, c) => '#' + new THREE.Color(a).lerp(new THREE.Color(c), k).getHexString(), gr = g.createLinearGradient(0, 0, 0, h * 0.72); gr.addColorStop(0, mix('#7fb4e2', '#0e1438')); gr.addColorStop(0.7, mix('#cfe4f3', '#333c7c')); gr.addColorStop(1, mix('#f3efe6', '#59588f')); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     if (k > 0.35) { for (let i = 0; i < 150; i++) { g.fillStyle = `rgba(255,255,255,${(0.3 + r() * 0.7) * k})`; const q = 0.8 + r() * 1.5; g.fillRect(r() * w, r() * h * 0.55, q, q); } const q = g.createRadialGradient(790, 70, 8, 790, 70, 90); q.addColorStop(0, 'rgba(255,244,210,.55)'); q.addColorStop(1, 'rgba(255,244,210,0)'); g.fillStyle = q; g.fillRect(690, 0, 200, 170); g.fillStyle = '#fff3cf'; g.beginPath(); g.arc(790, 70, 21, 0, 7); g.fill(); g.fillStyle = 'rgba(210,190,150,.4)'; for (const [x, y, q2] of [[783, 64, 5], [797, 74, 4], [789, 81, 3]]) { g.beginPath(); g.arc(x, y, q2, 0, 7); g.fill(); } }
-    const hill = (y, a, c, f, ph) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, y - Math.abs(Math.sin(x / w * Math.PI * f + ph)) * a - Math.sin(x * 0.031 + ph) * a * 0.14); g.lineTo(w, h); g.fill(); }; hill(h * 0.66, 96, mix('#b7cbdc', '#2c356c'), 3, 0.4); hill(h * 0.7, 60, mix('#d5e2ec', '#3a457f'), 4, 1.7); hill(h * 0.76, 34, mix('#f1f6fa', '#566198'), 3, 2.6);
-    const tree = (x, y, q, c, sn) => { for (let i = 0; i < 4; i++) { const R = (13 - i * 2.7) * q, yy = y - i * 9 * q; g.fillStyle = c; g.beginPath(); g.moveTo(x - R, yy); g.lineTo(x, yy - 17 * q); g.lineTo(x + R, yy); g.fill(); g.fillStyle = sn; g.beginPath(); g.moveTo(x - R * 0.5, yy - 8 * q); g.lineTo(x, yy - 17 * q); g.lineTo(x + R * 0.36, yy - 10 * q); g.fill(); } }, dk = mix('#4f7a63', '#1a2850'), sn = mix('#ffffff', '#8c9ad0');
-    for (let i = 0; i < 90; i++) tree(r() * w, h * (0.75 + r() * 0.05), 0.5 + r() * 0.35, dk, sn); g.fillStyle = mix('#ffffff', '#7e8cc4'); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * 0.82 + Math.sin(x * 0.012) * 9); g.lineTo(w, h); g.fill();
-    for (let i = 0; i < 17; i++) { const x = 20 + i * 61 + r() * 26, y = h * (0.83 + r() * 0.08), q = 0.8 + r() * 0.6, bw = 24 * q, bh = 15 * q; g.fillStyle = mix('#8a5a46', '#2b2546'); g.fillRect(x, y - bh, bw, bh); g.fillStyle = mix('#f9fbfd', '#aab6e0'); g.beginPath(); g.moveTo(x - 4, y - bh + 1); g.lineTo(x + bw / 2, y - bh - 12 * q); g.lineTo(x + bw + 4, y - bh + 1); g.fill(); g.fillStyle = k > 0.3 ? '#ffd98a' : '#6d8294'; for (const o of [0.2, 0.6]) g.fillRect(x + bw * o, y - bh * 0.7, bw * 0.2, bh * 0.36); if (k > 0.3) { const z = g.createRadialGradient(x + bw / 2, y - bh / 2, 1, x + bw / 2, y - bh / 2, 26 * q); z.addColorStop(0, 'rgba(255,205,120,.35)'); z.addColorStop(1, 'rgba(255,205,120,0)'); g.fillStyle = z; g.fillRect(x - 20, y - 50, bw + 40, 70); } }
+    const hill = (y, a, c, f, ph) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, y - Math.abs(Math.sin(x / w * Math.PI * f + ph)) * a - Math.sin(x * 0.031 + ph) * a * 0.14); g.lineTo(w, h); g.fill(); }; hill(h * 0.66, 96, leafy ? mix('#a5c6bd', '#28386a') : mix('#b7cbdc', '#2c356c'), 3, 0.4); hill(h * 0.7, 60, leafy ? mix('#97c192', '#2c476a') : mix('#d5e2ec', '#3a457f'), 4, 1.7); hill(h * 0.76, 34, leafy ? mix('#8abb6b', '#345468') : mix('#f1f6fa', '#566198'), 3, 2.6);
+    const tree = (x, y, q, c, sn) => { for (let i = 0; i < 4; i++) { const R = (13 - i * 2.7) * q, yy = y - i * 9 * q; g.fillStyle = c; g.beginPath(); g.moveTo(x - R, yy); g.lineTo(x, yy - 17 * q); g.lineTo(x + R, yy); g.fill(); g.fillStyle = sn; g.beginPath(); g.moveTo(x - R * 0.5, yy - 8 * q); g.lineTo(x, yy - 17 * q); g.lineTo(x + R * 0.36, yy - 10 * q); g.fill(); } }, dk = mix('#4f7a63', '#1a2850'), sn = leafy ? mix('#76a365', '#2b4660') : mix('#ffffff', '#8c9ad0');
+    for (let i = 0; i < 90; i++) tree(r() * w, h * (0.75 + r() * 0.05), 0.5 + r() * 0.35, dk, sn); g.fillStyle = leafy ? mix('#93c465', '#3d6166') : mix('#ffffff', '#7e8cc4'); g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * 0.82 + Math.sin(x * 0.012) * 9); g.lineTo(w, h); g.fill();
+    for (let i = 0; i < 17; i++) { const x = 20 + i * 61 + r() * 26, y = h * (0.83 + r() * 0.08), q = 0.8 + r() * 0.6, bw = 24 * q, bh = 15 * q; g.fillStyle = mix('#8a5a46', '#2b2546'); g.fillRect(x, y - bh, bw, bh); g.fillStyle = leafy ? mix(['#c4664a', '#b3553f', '#a8743f'][i % 3], '#4c3350') : mix('#f9fbfd', '#aab6e0'); g.beginPath(); g.moveTo(x - 4, y - bh + 1); g.lineTo(x + bw / 2, y - bh - 12 * q); g.lineTo(x + bw + 4, y - bh + 1); g.fill(); g.fillStyle = k > 0.3 ? '#ffd98a' : '#6d8294'; for (const o of [0.2, 0.6]) g.fillRect(x + bw * o, y - bh * 0.7, bw * 0.2, bh * 0.36); if (k > 0.3) { const z = g.createRadialGradient(x + bw / 2, y - bh / 2, 1, x + bw / 2, y - bh / 2, 26 * q); z.addColorStop(0, 'rgba(255,205,120,.35)'); z.addColorStop(1, 'rgba(255,205,120,0)'); g.fillStyle = z; g.fillRect(x - 20, y - 50, bw + 40, 70); } }
     for (let i = 0; i < 26; i++) tree(r() * w, h * (0.95 + r() * 0.09), 1 + r() * 0.8, mix('#3b6450', '#121c3d'), sn); g.globalAlpha = 0.09; g.fillStyle = '#fff'; for (const x of [60, 330, 640, 900]) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 150, 0); g.lineTo(x + 190, 0); g.lineTo(x + 40, h); g.fill(); } g.globalAlpha = 1;
   });
   addSkin('view', new THREE.MeshBasicMaterial({ map: Object.assign(sky, { wrapS: THREE.RepeatWrapping }), toneMapped: false }), { tile: [16, 6] });

@@ -1,7 +1,7 @@
 // Build It Together on the phone: a plate of 8 by 8 by 8 blocks that you build on with one thumb. Tap = put a block there. Hold = the block floats above
 // your thumb so that you can aim. Drag = turn the plate. Then every plate turns on a stage and gets stars.
 // It is drawn on a normal 2D canvas, from the back to the front: with blocks on a grid that order is always right, and there is no second 3D view to pay for.
-import { el, fill, part } from './kit.js?v=25';
+import { el, fill, part } from './kit.js?v=26';
 import { SIDE, CELLS, COLOURS, cell, place, inPlate, pack, unpack, blocks } from '../shared/build.js';
 export const css = true;
 

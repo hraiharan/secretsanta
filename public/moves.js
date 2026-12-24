@@ -1,8 +1,8 @@
 // The moves: wave, clap, cheer, a dance, and three special ones from the little shop. A move is a pose that changes with the time.
 // It is laid over the normal animation of a character, so it works for all five styles and fades in and out by itself. Everybody dances
 // to the same clock (the server's), so two people who dance together really dance together.
-import { el } from './ui.js?v=25';
-import { MOVES, SHOP } from './shared/shop.js?v=25';
+import { el } from './ui.js?v=26';
+import { MOVES, SHOP } from './shared/shop.js?v=26';
 
 const BEAT = 0.5, TAU = Math.PI * 2, HEAD = { story: 0.36, doll: 0.36, clay: 0.32, paper: 0.28, anime: 0.3 }, STRETCH = { story: 0.5, doll: 0.3, clay: 0.1 };   // the shortest arms grow a little when they go up, like in a cartoon: otherwise the big head hides them
 const byId = Object.fromEntries(MOVES.map(m => [m.id, m])), PRICE = Object.fromEntries(SHOP.filter(i => i.kind === 'move').map(i => [i.id, i.price]));

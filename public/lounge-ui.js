@@ -1,9 +1,9 @@
 // The panels of the common room. The piano: a keyboard for your fingers that everybody in the room can hear, with lights that
 // show you the next key if you would like to learn a tune. The drinks: pick one and your character carries the mug around.
 // The television: who is playing what, with a button that takes you there. The little shop: what your coins can buy.
-import { el } from './ui.js?v=25';
-import { DRINKS } from './lounge.js?v=25';
-import { SHOP, PAY } from './shared/shop.js?v=25';
+import { el } from './ui.js?v=26';
+import { DRINKS } from './lounge.js?v=26';
+import { SHOP, PAY } from './shared/shop.js?v=26';
 
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, NAMES = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B'], BLACK = [1, 3, 6, 8, 10];
 const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return STEPS[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1); };
@@ -55,7 +55,8 @@ const PICS = {
 
 export function createLoungeUI(app) {
   // ───────── the piano ─────────
-  const songs = [...app.carols.map(c => ({ name: c.name, notes: c.notes.filter(n => n[0]).map(n => Math.round(69 + 12 * Math.log2(n[0] / 440))) })), ...MORE];
+  let songs = [];                                            // the tunes of the gramophone (a games house has other ones), and a few more
+  function findSongs() { const a = app.carols.map(c => ({ name: c.name, notes: c.notes.filter(n => n[0]).map(n => Math.round(69 + 12 * Math.log2(n[0] / 440))) })), all = [...a, ...MORE.filter(m => !a.some(c => c.name === m.name))]; if (all.map(s => s.name).join() !== songs.map(s => s.name).join()) { songs = all; song = -1; } }
   const chips = el('div', { class: 'pi-songs', role: 'group', 'aria-label': 'Learn a tune' }), hint = el('p', { class: 'pi-hint', role: 'status' }), bar = el('i'), keysBox = el('div', { class: 'pi-keys' });
   const pi = el('div', { id: 'piano', class: 'hidden', role: 'dialog', 'aria-label': 'The piano' }, el('header', {}, chips, el('button', { type: 'button', class: 'icon', 'aria-label': 'Get up from the piano', text: '✕', onclick: () => app.getUp() })), el('div', { class: 'pi-line' }, hint, el('span', { class: 'pi-bar' }, bar)), el('div', { class: 'pi-felt' }), keysBox); document.body.append(pi);
   let open = false, lo = 60, hi = 77, song = -1, step = 0, shift = 0, out = [], timer = 0; const keyEl = new Map(), held = new Map();
@@ -88,7 +89,7 @@ export function createLoungeUI(app) {
   addEventListener('pointermove', (e) => { if (!held.has(e.pointerId)) return; const m = at(e), was = held.get(e.pointerId); if (m === was) return; if (was !== null) lift(was); held.set(e.pointerId, m); if (m !== null) press(m); });   // slide along the keys
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (held.has(e.pointerId)) { const m = held.get(e.pointerId); if (m !== null) lift(m); held.delete(e.pointerId); } });
   keysBox.addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('resize', () => { if (open) layout(); });
-  function show() { if (open) return; open = true; pi.classList.remove('hidden'); layout(); if (song < 0) paintSong(); app.onOpen('piano', true); if (app.sound()) app.ac().resume?.(); }
+  function show() { findSongs(); if (open) return; open = true; pi.classList.remove('hidden'); layout(); if (song < 0) paintSong(); app.onOpen('piano', true); if (app.sound()) app.ac().resume?.(); }
   function hide() { if (!open) return; open = false; pi.classList.add('hidden'); held.clear(); if (timer) { clearTimeout(timer); flush(); } app.onOpen('piano', false); }
   function key(e) {                                            // returns true if the piano used it
     if (!open || e.ctrlKey || e.metaKey || e.altKey) return false; const k = e.key.toLowerCase(); if (k === 'escape') { app.getUp(); return true; } if (!(k in PC)) return false;

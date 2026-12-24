@@ -1,5 +1,5 @@
 // Undercover on the phone: your secret word, everybody's clues, talking and voting.
-import { el, box, choose, talk, typeLine, listed } from './kit.js?v=25';
+import { el, box, choose, talk, typeLine, listed } from './kit.js?v=26';
 
 export const result = (g, ctx) => {
   const odd = g.odd || []; if (!g.pair) return null; const names = listed(odd.map(i => ctx.name(i))), were = odd.length > 1 || names === 'You' ? 'were' : 'was';

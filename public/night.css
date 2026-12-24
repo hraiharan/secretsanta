@@ -1,0 +1,46 @@
+/* the games board of a games house, and Game night (night.js) */
+#nightChip { background: var(--ink); color: #fff; }
+.gn-lead { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: #4d4a58; }
+.gn-game { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; column-gap: 10px; min-width: 0; padding: 7px; border-radius: 14px; background: #fff; color: var(--ink); text-align: left; box-shadow: 0 0 0 1.5px var(--line) inset; font: 500 14px/1.2 "Fredoka", sans-serif; }
+.gn-game .gn-ico { grid-row: span 2; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--fc); font: normal 22px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.gn-game b { align-self: end; font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gn-game b:last-child { grid-row: span 2; align-self: center; }
+.gn-game small { align-self: start; font-size: 12.5px; line-height: 1.25; color: var(--muted); overflow: hidden; text-overflow: ellipsis; } .gn-pick .gn-game small { font-size: 12px; letter-spacing: -.02em; white-space: nowrap; }
+
+/* the games of this evening, one after another */
+.gn-track { list-style: none; margin: 0 0 6px; padding: 2px; display: grid; gap: 6px; }
+.gn-track li { position: relative; } .gn-track .past { opacity: .55; } .gn-track .past .gn-ico { filter: grayscale(.8); }
+.gn-track .now .gn-game { background: #fff3cf; box-shadow: 0 0 0 2.5px var(--gold) inset; } .gn-track .now small { color: #7a5205; font-weight: 600; }
+@media (min-width: 560px) { .gn-track { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* points */
+.gn-table { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gn-table li { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 8px; border-radius: 12px; background: #fff; font-size: 15px; }
+.gn-table li.first { background: #ffefc2; } .gn-table li.me span { font-weight: 600; }
+.gn-table i:first-child { width: 20px; font-style: normal; font-weight: 600; text-align: center; color: #7a5205; }
+.gn-table span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn-table em { font-style: normal; font-weight: 600; font-size: 13px; padding: 2px 9px; border-radius: 10px; background: #dff0e3; color: #1c6b38; }
+.gn-table b { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.gn-air { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; } .gn-air li { display: flex; align-items: center; gap: 8px; } .gn-air .gn-game { flex: 1; } .gn-air button { flex: none; }
+.gn-invite { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: #ffefc2; } .gn-invite > i { font: normal 30px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.gn-invite div { flex: 1; min-width: 0; display: grid; gap: 2px; } .gn-invite b { font-weight: 600; font-size: 16px; } .gn-invite span { font-size: 14px; line-height: 1.4; color: #5b4a22; } .gn-invite button { flex: none; }
+.gn-next { display: grid; gap: 6px; margin-top: 14px; } .gn-next > span { font-weight: 600; font-size: 14px; } .gn-next .gn-game { background: #fff3cf; box-shadow: 0 0 0 2px var(--gold) inset; }
+
+/* the host picks the games */
+#sheet.pick { width: min(760px, 100%); padding-bottom: 0; }
+.gn-pick { display: grid; gap: 12px; } #sheet .gn-pick h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font-size: 14px; } .gn-pick h3::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--fc); }
+.gn-pick section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+button.gn-game { position: relative; width: 100%; } button.gn-game:hover:not(:disabled) { background: #fffaf0; } button.gn-game.on b { padding-right: 20px; } button.gn-game.on { background: #fff3cf; box-shadow: 0 0 0 2.5px var(--gold) inset; }
+button.gn-game:disabled { opacity: 1; background: #f3efe9; cursor: default; } button.gn-game:disabled :is(b, small) { color: #7f7a86; } button.gn-game:disabled .gn-ico { filter: grayscale(1); opacity: .45; }
+.gn-game u { position: absolute; right: 7px; top: 7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font: 600 13px/1 "Fredoka", sans-serif; text-decoration: none; }
+.gn-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin: 14px -24px 0; padding: 12px 24px 16px; background: var(--paper); box-shadow: 0 -1.5px 0 var(--line); } .gn-foot span { flex: 1; font-size: 14.5px; font-weight: 600; }
+
+/* trophies and champions */
+.gn-shelf { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .gn-shelf li { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 14px; background: #fff; } .gn-shelf li.new { background: #ffefc2; }
+.gn-cup { font: normal 30px/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; } .gn-shelf div { display: grid; gap: 1px; min-width: 0; } .gn-shelf b { font-weight: 600; font-size: 16px; } .gn-shelf span { font-size: 14px; } .gn-shelf small { font-size: 13px; color: var(--muted); }
+.gn-best { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; } .gn-best .none .gn-ico { filter: grayscale(1); opacity: .5; }
+@media (max-width: 640px) {
+  .gn-foot { margin: 12px -16px 0; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); flex-wrap: wrap; } .gn-foot span { flex-basis: 100%; } .gn-foot button { flex: 1; }
+  .gn-pick section > div, .gn-best { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gn-pick .gn-game, .gn-best .gn-game { grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; } .gn-pick .gn-ico, .gn-best .gn-ico { width: 32px; height: 32px; font-size: 18px; border-radius: 9px; }
+  .gn-invite { flex-wrap: wrap; } .gn-invite button { flex: 1 0 100%; }
+}

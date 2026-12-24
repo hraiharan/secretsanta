@@ -1,8 +1,8 @@
 // Puzzle Rush on the phone: a Christmas picture printed on cardboard and cut into square pieces. Drag a piece onto another one (or tap both) until
 // the picture is whole again; then the pieces melt together and it turns into a postcard with a stamp.
 // Your own moves show at once. They are numbered, so the server notices when one got lost on the way, and then the phone sends it again.
-import { el, fill, part, people, signed } from './kit.js?v=25';
-import { NAMES, picture, small } from './puzzle-pictures.js?v=25';
+import { el, fill, part, people, signed } from './kit.js?v=26';
+import { NAMES, picture, small } from './puzzle-pictures.js?v=26';
 import { LEVELS, SAYS, play, fits, right, unpack } from '../shared/puzzle.js';
 export const css = true;
 

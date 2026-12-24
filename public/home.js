@@ -13,6 +13,7 @@ async function api(path, data, method = 'POST') {
 }
 const dateText = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T00:00' : iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 const PHASE = { lobby: 'waiting for the draw', drawn: 'names drawn 🤫', revealed: 'revealed 🎉' };
+const about = (r) => (r.kind === 'games' ? 'games house 🎲' : `${PHASE[r.phase] || r.phase}${r.exchangeAt ? ' · gifts ' + dateText(r.exchangeAt) : ''}`);
 
 // the film is only loaded when somebody presses play
 $('#filmPlay').onclick = () => {
@@ -38,13 +39,20 @@ async function main() {
   $('#hello').textContent = `Hi ${me.user.name} 👋`;
   $('#logout').onclick = async () => { try { await api('/auth/logout', {}); location.reload(); } catch (e) { $('#roomsNote').textContent = e.message; } };
   loadRooms();
+  // Secret Santa or games: each has its own questions. What is hidden is switched off as well, so it isn't sent along
+  const form = $('#create'), choose = () => {
+    const kind = form.elements.kind.value;
+    for (const q of form.querySelectorAll('[data-kind]')) { const on = q.dataset.kind === kind; q.hidden = !on; for (const i of q.querySelectorAll('input')) i.disabled = !on; }
+    form.elements.title.placeholder = kind === 'games' ? 'Friday Night Games' : 'The Office Elves'; $('#build').textContent = kind === 'games' ? 'Build the house 🎲' : 'Build the house 🎄';
+  };
+  form.addEventListener('change', (e) => { if (e.target.name === 'kind') choose(); }); choose();
   // back button from a house: the browser shows this page as it was, so ask again
   addEventListener('pageshow', (e) => { if (e.persisted) loadRooms(); });
-  $('#create').onsubmit = async (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const go = e.target.querySelector('[type=submit]'); if (go.disabled) return;          // a double tap built two houses
-    const f = new FormData(e.target), body = Object.fromEntries(f.entries());
-    body.title = body.title.trim() || 'Our Secret Santa'; go.disabled = true;
+    const go = $('#build'); if (go.disabled) return;          // a double tap built two houses
+    const f = new FormData(e.target), body = Object.fromEntries(f.entries()), play = body.kind === 'games'; go.disabled = true;
+    body.title = body.title.trim() || (play ? 'Our games house' : 'Our Secret Santa');
     body.tz = new Date().getTimezoneOffset();
     $('#createNote').textContent = 'Building…';
     try {
@@ -56,11 +64,11 @@ async function main() {
       $('#madeLink').value = link; $('#openHouse').href = `/h/${code}`;
       $('#copyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('#copyLink').textContent = 'Copied ✓'; } catch { $('#madeLink').focus(); $('#madeLink').setSelectionRange(0, link.length); $('#copyNote').textContent = 'Could not copy by itself: press and hold the selected link, then copy.'; } };
       $('#shareLink').onclick = async () => {
-        const text = `Join our Secret Santa house "${body.title}" 🎄`;        // the link goes separately, so it is not in the message twice
+        const text = play ? `Come and play in our games house "${body.title}" 🎲` : `Join our Secret Santa house "${body.title}" 🎄`;        // the link goes separately, so it is not in the message twice
         if (navigator.share) { try { await navigator.share({ text, url: link }); return; } catch (e) { if (e.name === 'AbortError') return; } }
         open('https://wa.me/?text=' + encodeURIComponent(`${text} ${link}`), '_blank', 'noopener');
       };
-      e.target.reset(); $('#made').scrollIntoView({ behavior: 'smooth', block: 'center' }); loadRooms();
+      form.reset(); choose(); $('#made').scrollIntoView({ behavior: 'smooth', block: 'center' }); loadRooms();
     } catch (err) {
       if (err.status === 401) return location.reload();            // the sign-in ran out: show it again
       $('#createNote').textContent = err.message;
@@ -85,7 +93,7 @@ function room(r) {
     li.className = ''; li.onkeydown = null; li.replaceChildren(
       el('a', { href: `/h/${r.code}` },
         el('b', { textContent: r.title }),
-        el('span', { className: 'muted small', textContent: `${r.role === 'host' ? 'you host' : `hosted by ${r.host}`} · ${r.count}/10 · ${PHASE[r.phase] || r.phase}${r.exchangeAt ? ' · gifts ' + dateText(r.exchangeAt) : ''}` })),
+        el('span', { className: 'muted small', textContent: `${r.role === 'host' ? 'you host' : `hosted by ${r.host}`} · ${r.count}/10 · ${about(r)}` })),
       el('span', { className: 'go', textContent: '→' }), ...(bin ? [bin] : []));
     if (back) bin.focus();
   }
@@ -103,7 +111,7 @@ function sure(li, r, show) {
   note.setAttribute('role', 'alert');
   li.className = 'sure'; li.onkeydown = (e) => { if (e.key === 'Escape' && !no.disabled) show(true); };
   li.replaceChildren(el('b', { textContent: `Delete “${r.title}”?` }),
-    el('span', { className: 'small', textContent: `Everything in it is gone for ${r.count > 1 ? `all ${r.count} people` : 'good'}: characters, wishlists, chat, hints and secret notes${r.phase === 'lobby' ? '' : ', and who drew whom'}. The invite link stops working. You can't undo this.` }),
+    el('span', { className: 'small', textContent: `Everything in it is gone for ${r.count > 1 ? `all ${r.count} people` : 'good'}: characters, ${r.kind === 'games' ? 'coins, wins, trophies and the chat' : 'wishlists, chat, hints and secret notes'}${r.phase === 'lobby' ? '' : ', and who drew whom'}. The invite link stops working. You can't undo this.` }),
     el('div', { className: 'sure-btns' }, no, yes), note);
   no.focus();
 }

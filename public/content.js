@@ -208,6 +208,25 @@ window.SANTA = {
   wishes: ['Your wish is on its way. Delivery takes 3 to 5 reindeer days.', 'The fountain heard you. It promises not to tell your Secret Santa.', 'May your socks be warm and your gift be exactly the right size.', 'Granted! Probably. The fountain does not give refunds.',
     'Somewhere, a snowman just nodded. That is a good sign.', 'You will win your next game in the Game Hall. Or the one after it.', 'May your cocoa always have too many marshmallows.'],
 
+  // The same places in a games house (a house without Secret Santa). What is not in here stays as it is above.
+  play: {
+    spots: [
+      { id: 'frames', say: 'Look at us!', title: 'The wall of us', text: 'Every frame here is an evening we spent together. There is room up there for this one too.' },
+      { id: 'lamp', say: 'Cosy mode: on.', title: 'The reading lamp', text: 'Nobody has ever read a book here. There is always somebody who wants one more round.' },
+      { id: 'plant', say: 'It grew a flower!', title: 'The lucky plant', text: 'Water it before a game and you will win. It has never been proven, but nobody dares to stop.' },
+      { id: 'window', say: 'What a view!', title: 'The big window', text: 'From here you can see the tower. If a light is on, somebody is waiting for you to play.' },
+      { id: 'sofa', say: 'Best seat in the house.', title: 'The bench', text: 'For players who are out, and for those who say they only want to watch.' },
+      { id: 'table', say: 'A note in the books…', title: 'The rule book', text: 'Rule 1: have fun. Rule 2: no flipping the table. Rule 3: see rule 2, Baron.' },
+      { id: 'balloons', say: 'Boing!', title: 'Party balloons', text: 'Left over from the last champion. Nobody wants to be the one who pops them.' },
+    ],
+    chats: ['One more round?', 'I was robbed!', 'Best of three?', 'I love this house!', 'Who wants to lose next?'],
+    baron: ['Louder. The players at the back did not hear you.', 'The Baron accepts your praise. He will also accept your coins.', 'He once lost at Tic-Tac-Toe against a chair. The chair has been sent away.', 'The Baron does not cheat. The rules simply agree with him.',
+      'By order of the Baron, every draw is now a win for the Baron.', 'You may go. Walk backwards, and mind the fountain.'],
+    wishes: ['Your wish is on its way. Please keep your dice ready.', 'The fountain heard you. It will not tell the others about your cards.', 'May your sixes come in threes.', 'Granted! Probably. The fountain does not give refunds.',
+      'Somewhere, a referee just nodded. That is a good sign.', 'You will win your next game in the Game Hall. Or the one after it.', 'May your snack never run out before the last round.'],
+    intro: { text: 'Pick a character, walk around with your friends, and take the lift to eight floors of games. Win coins, climb the winners list, and become the champion of the Game night.' },
+  },
+
   intro: {
     kicker: 'a Secret Santa house',
     text: 'Pick a character, write your wishlist on your stocking, chat on the garden bench, and wait for the host to draw names. Then be sneaky: leave hints for your giftee anywhere in the house.',

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Secret Santa House</title>
-<meta name="description" content="Build a little snowy house for your Secret Santa. Friends join with a link, pick a character, chat, leave hints, and watch the big reveal together.">
+<meta name="description" content="Build a little snowy house for your Secret Santa, or just for playing games together. Friends join with a link, pick a character, chat, and play 26 games.">
 <meta name="theme-color" content="#23243a">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Secret Santa House">
@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&family=Caveat:wght@600&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>">
-<link rel="stylesheet" href="/home.css?v=3">
+<link rel="stylesheet" href="/home.css?v=5">
 </head>
 <body>
 <div class="snow" aria-hidden="true"></div>
@@ -29,6 +29,7 @@
     <span class="kicker">secret santa, but cosy</span>
     <h1>Secret Santa <span class="script">House</span></h1>
     <p class="lead">Build a little snowy house for your group. Up to 10 friends join with one link, pick a character, chat on the garden bench and leave sneaky hints around the house. You press one button to draw names, and on the day everyone watches the big reveal together.</p>
+    <p class="also"><b>🎲 No Secret Santa this time?</b> Build a games house: the same cosy place and 26 games to play with your friends, all year round.</p>
     <ol class="steps">
       <li><b>🏠 Build</b><span>Name your house, set the gift budget and the day.</span></li>
       <li><b>🔗 Share</b><span>Send the link. Friends join with Google or just a name + PIN.</span></li>
@@ -65,13 +66,23 @@
     </div>
     <form id="create" class="card">
       <h3>Build a new house</h3>
+      <fieldset class="picks">
+        <legend>What is it for?</legend>
+        <label class="pick"><input type="radio" name="kind" value="santa" checked><span class="pick-i" aria-hidden="true">🎁</span><span><b>Secret Santa</b><small>Draw names, leave hints, and reveal everybody at the end. The games are there too.</small></span></label>
+        <label class="pick"><input type="radio" name="kind" value="games"><span class="pick-i" aria-hidden="true">🎲</span><span><b>Games with friends</b><small>No names and no gifts. Just a house to meet in, 26 games and a Game night.</small></span></label>
+      </fieldset>
       <div class="grid">
         <label><span>House name</span><input name="title" maxlength="40" placeholder="The Office Elves" required></label>
-        <label><span>Gift budget</span><input name="budget" maxlength="30" placeholder="₹500"></label>
-        <label><span>Gift exchange day</span><input name="exchangeAt" type="date"></label>
-        <label><span>Automatic reveal (optional)</span><input name="revealAt" type="datetime-local"></label>
+        <label data-kind="santa"><span>Gift budget</span><input name="budget" maxlength="30" placeholder="₹500"></label>
+        <label data-kind="santa"><span>Gift exchange day</span><input name="exchangeAt" type="date"></label>
+        <label data-kind="santa"><span>Automatic reveal (optional)</span><input name="revealAt" type="datetime-local"></label>
       </div>
-      <button type="submit" class="primary">Build the house 🎄</button>
+      <fieldset class="picks" data-kind="games" hidden>
+        <legend>How should the garden look? You can change this later.</legend>
+        <label class="pick small-pick"><input type="radio" name="look" value="snow" checked><span class="pick-i" aria-hidden="true">❄️</span><span><b>Snowy</b></span></label>
+        <label class="pick small-pick"><input type="radio" name="look" value="green"><span class="pick-i" aria-hidden="true">🌿</span><span><b>Green</b></span></label>
+      </fieldset>
+      <button type="submit" class="primary" id="build">Build the house 🎄</button>
       <p id="createNote" class="note" role="status"></p>
     </form>
     <div id="made" class="card made" hidden>
@@ -85,6 +96,6 @@
   </section>
   <footer class="muted small">Made with snow and a little code. Your house, chat and hints are only for the people with the link.</footer>
 </main>
-<script src="/home.js?v=3" type="module"></script>
+<script src="/home.js?v=5" type="module"></script>
 </body>
 </html>

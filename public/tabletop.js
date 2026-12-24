@@ -1,7 +1,7 @@
 // What lies on the four tables in the Game Hall (floor 1), in 3D: card piles, the picture cards, the race board and its snowmen.
 // Everyone in the room sees the same thing here; nobody's own cards are ever shown.
 import * as THREE from 'three';
-import { SUIT, FACE, PICS, RANKS, RACE, drawBoard, rounded } from './games.js?v=25';
+import { SUIT, FACE, PICS, RANKS, RACE, drawBoard, rounded } from './games.js?v=26';
 
 export function createTabletop({ tables, mat, canvasTex, chairOf }) {
   const tex = new Map();

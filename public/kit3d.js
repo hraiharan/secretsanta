@@ -38,9 +38,10 @@ const round = {}; function roundBox(w, h, d, r, k) {
 
 // const b = batch(); b.box(w, h, d, colour, x, y, z, { ry, m: 'glow' }); … ; b.done(parent)
 // Options: rx, ry, rz (turns), s (scale: a number or [x, y, z]), m ('solid', 'metal', 'glow', 'satin' or a surface from surfaces.js),
+// only ('santa', 'play', 'snow' or 'green': a part that belongs to one kind of house or one look, see looks.js; b.only('snow', () => { … }) marks a whole group),
 // turn (the picture lies on its side), shade (see tinted; shadeAt is the same, but measured before b.at moves the part). b.at(x, y, z, ry, () => { … }, scale) builds a group of parts somewhere else.
 export function batch() {
-  const parts = { solid: [], metal: [], glow: [] }, stack = [new THREE.Matrix4()], m = new THREE.Matrix4(), M = new THREE.Matrix4(), N3 = new THREE.Matrix3(); let count = 0;
+  const parts = { solid: [], metal: [], glow: [] }, stack = [new THREE.Matrix4()], m = new THREE.Matrix4(), M = new THREE.Matrix4(), N3 = new THREE.Matrix3(); let count = 0, tag = '';
   // stamp a shape somewhere: only its numbers are kept, and done() lays them all behind each other. [sx, sy, sz] = the size for shapes that are 1 metre big, q = a turn that is already worked out
   function geo(g, color, x = 0, y = 0, z = 0, o = {}, sx = 1, sy = sx, sz = sx, q = null) {
     const s = o.s ?? 1, k = o.m || 'solid', skin = MATS[k]?.userData, P = g.attributes.position.array, R = g.attributes.normal.array, len = P.length, pos = new Float32Array(len), nor = new Float32Array(len), col = new Float32Array(len); if (!q) { _e.set(o.rx || 0, o.ry || 0, o.rz || 0); q = _q.setFromEuler(_e); } Array.isArray(s) ? _s.set(s[0] * sx, s[1] * sy, s[2] * sz) : _s.set(s * sx, s * sy, s * sz);
@@ -50,7 +51,7 @@ export function batch() {
       const d = R[i], f = R[i + 1], h = R[i + 2], nx = w[0] * d + w[3] * f + w[6] * h, ny = w[1] * d + w[4] * f + w[7] * h, nz = w[2] * d + w[5] * f + w[8] * h, L = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); nor[i] = nx * L; nor[i + 1] = ny * L; nor[i + 2] = nz * L;
       const v = near ? near(l[0] * a + l[4] * b2 + l[8] * c + l[12], l[1] * a + l[5] * b2 + l[9] * c + l[13], l[2] * a + l[6] * b2 + l[10] * c + l[14]) : far ? far(X, Y, Z) : 1; col[i] = cr * v; col[i + 1] = cg * v; col[i + 2] = cb * v;
     }
-    (parts[k] ||= []).push({ pos, nor, col, uv, idx: g.index.array }); return b;
+    const on = o.only || tag; (parts[on ? `${k}#${on}` : k] ||= []).push({ pos, nor, col, uv, idx: g.index.array }); return b;
   }
   const n = (v) => +v.toFixed(4), b = {
     geo: (g, ...a) => geo(ready(g), ...a),
@@ -62,18 +63,19 @@ export function batch() {
     tor: (R, r, c, x, y, z, o = {}) => geo(shape(`t${n(R)},${n(r)},${n(o.arc || 7)},${o.seg || 28}`, () => new THREE.TorusGeometry(R, r, o.seg ? 6 : 8, o.seg || 28, o.arc || Math.PI * 2)), c, x, y, z, o),
     pane: (w, h, c, x, y, z, o = {}) => { const u = o.nx || 1, v = o.ny || 1; return geo(shape(`p${u},${v}`, () => new THREE.PlaneGeometry(1, 1, u, v)), c, x, y, z, o, w, h, 1); },                       // flat, seen from one side; nx, ny = in how many pieces (for shade)
     lathe: (pts, c, x, y, z, o = {}) => geo(ready(new THREE.LatheGeometry(pts.map(([a, q]) => new THREE.Vector2(Math.max(a, 0.0001), q)), o.seg || 24)), c, x, y, z, o),   // turned on a lathe: pots, lampshades, table legs
-    rod: (a, c, r, color, o = {}) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...c), d = B.clone().sub(A), l = d.length(), g = o.seg || 8, k = (o.r2 ?? r) / r; A.add(B).multiplyScalar(0.5); return geo(shape(`c${k.toFixed(3)},${g}`, () => new THREE.CylinderGeometry(1, k, 1, g)), color, A.x, A.y, A.z, { m: o.m }, r, l, r, _q.setFromUnitVectors(UP, d.normalize())); },
+    rod: (a, c, r, color, o = {}) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...c), d = B.clone().sub(A), l = d.length(), g = o.seg || 8, k = (o.r2 ?? r) / r; A.add(B).multiplyScalar(0.5); return geo(shape(`c${k.toFixed(3)},${g}`, () => new THREE.CylinderGeometry(1, k, 1, g)), color, A.x, A.y, A.z, { m: o.m, only: o.only }, r, l, r, _q.setFromUnitVectors(UP, d.normalize())); },
+    only(name, fn) { const was = tag; tag = name; fn(b); tag = was; return b; },
     at(x, y, z, ry, fn, s = 1) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry || 0, 0)), new THREE.Vector3(s, s, s)).premultiply(stack[stack.length - 1]); stack.push(m); fn(b); stack.pop(); return b; },
     // mats = other materials for some of the names, only here. ao = a floor height: whatever stands near it gets a little darker towards the bottom, the way corners do
     done(parent, { cast = true, mats = {}, ao = null } = {}) {
       const g = new THREE.Group();
-      for (const k of Object.keys(parts)) {
-        const list = parts[k]; if (!list.length) continue; const mt = mats[k] || MATS[k], lit = k !== 'glow' && !mt.isMeshBasicMaterial; let len = 0, ind = 0; for (const q of list) { len += q.pos.length; ind += q.idx.length; }
+      for (const key of Object.keys(parts)) {
+        const list = parts[key], [k, only] = key.split('#'); if (!list.length) continue; const mt = mats[k] || MATS[k], lit = k !== 'glow' && !mt.isMeshBasicMaterial; let len = 0, ind = 0; for (const q of list) { len += q.pos.length; ind += q.idx.length; }
         const pos = new Float32Array(len), nor = new Float32Array(len), col = new Float32Array(len), uv = list[0].uv ? new Float32Array(len / 3 * 2) : null, idx = len / 3 > 65535 ? new Uint32Array(ind) : new Uint16Array(ind); let a = 0, e = 0;
-        for (const q of list) { pos.set(q.pos, a); nor.set(q.nor, a); col.set(q.col, a); if (uv) uv.set(q.uv, a / 3 * 2); const first = a / 3, ix = q.idx; for (let i = 0; i < ix.length; i++) idx[e++] = ix[i] + first; a += q.pos.length; } parts[k] = [];
+        for (const q of list) { pos.set(q.pos, a); nor.set(q.nor, a); col.set(q.col, a); if (uv) uv.set(q.uv, a / 3 * 2); const first = a / 3, ix = q.idx; for (let i = 0; i < ix.length; i++) idx[e++] = ix[i] + first; a += q.pos.length; } parts[key] = [];
         if (ao !== null && lit) for (let i = 0; i < len; i += 3) { const v = 0.7 + 0.3 * Math.min(1, Math.max(0, (pos[i + 1] - ao) / 0.55)); if (v < 1) { col[i] *= v; col[i + 1] *= v; col[i + 2] *= v; } }
         const all = new THREE.BufferGeometry(); all.setAttribute('position', new THREE.BufferAttribute(pos, 3)); all.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); all.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (uv) all.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); all.setIndex(new THREE.BufferAttribute(idx, 1));
-        const mesh = new THREE.Mesh(all, mt); mesh.name = k; mesh.castShadow = cast && lit && !mt.transparent; mesh.receiveShadow = lit; g.add(mesh);
+        const mesh = new THREE.Mesh(all, mt); mesh.name = k; if (only) { mesh.userData.only = only; mesh.visible = only === 'santa' || only === 'snow'; } mesh.castShadow = cast && lit && !mt.transparent; mesh.receiveShadow = lit; g.add(mesh);
       }
       parent?.add(g); return g;
     },

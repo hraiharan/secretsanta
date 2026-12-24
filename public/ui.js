@@ -44,6 +44,7 @@ const film = (props = {}) => el('video', { class: 'film', src: FILM.src, poster:
 
 export function createUI(app) {
   const S = app.S;
+  const games = () => S.room?.kind === 'games';               // a house just for playing: no names, no giftees, no Santa mail
   const mine = () => S.me && S.members.get(S.me.slot);
   const dot = (m) => el('i', { class: 'dot', style: `background:${m?.cfg?.shirt || '#c9c2b8'}` });
 
@@ -65,7 +66,7 @@ export function createUI(app) {
   }
   function gate(o) {
     gateEl.classList.remove('hidden'); gateCard.replaceChildren();
-    const kick = el('span', { class: 'kicker', text: 'a Secret Santa house' });
+    const play = (o.room || S.room)?.kind === 'games', kick = el('span', { class: 'kicker', text: play ? 'a games house' : 'a Secret Santa house' });
     if (o.message) {
       gateCard.append(kick, el('h1', { text: o.signin ? 'Sign in again' : 'Hmm…' }), el('p', { text: o.message }),
         el('div', { class: 'row center' },
@@ -80,9 +81,9 @@ export function createUI(app) {
     facts.push(el('span', {}, '🏠 ', el('b', { text: `${r.count}/10` }), ' inside'));
     const note = el('p', { class: 'note', role: 'status' });
     const watch = el('button', { type: 'button', class: 'ghost tiny watch', text: FILM.label, onclick: () => { const v = film(); watch.replaceWith(v); v.play?.().catch(() => {}); } });
-    gateCard.append(kick, el('h1', { text: r.title }), el('p', { class: 'sub', text: `Hosted by ${r.host}` }), el('div', { class: 'facts' }, facts), watch);
+    gateCard.append(kick, el('h1', { text: r.title }), el('p', { class: 'sub', text: `Hosted by ${r.host}` }), el('div', { class: 'facts' }, facts), play ? '' : watch);
     if (r.phase !== 'lobby') gateCard.append(el('p', { class: 'warn', text: 'The names are already drawn. If you are already in this house, sign in the same way you did before (same name and PIN).' }));
-    else gateCard.append(el('p', { text: app.C.intro.text }));
+    else gateCard.append(el('p', { text: (play ? app.C.play : app.C).intro.text }));
     if (o.googleClientId) {
       const holder = el('div', { class: 'gsi' });
       gateCard.append(holder); googleButton(o.googleClientId, holder, note);
@@ -160,7 +161,7 @@ export function createUI(app) {
       el('div', { class: 'colors' }, color('shirt', 'Top'), color('pants', 'Trousers'), color('shoes', 'Shoes'), color('hair', 'Hair'), color('eyes', 'Eyes'), color('skin', 'Skin')),
       el('div', { class: 'row end' },
         cCanCancel && el('button', { type: 'button', class: 'ghost', text: 'Cancel', onclick: () => closeCreator(false) }),
-        el('button', { type: 'button', class: 'primary', text: 'This is me! 🎄', onclick: () => closeCreator(true) })),
+        el('button', { type: 'button', class: 'primary', text: `This is me! ${games() ? '🎲' : '🎄'}`, onclick: () => closeCreator(true) })),
     );
   }
 
@@ -170,7 +171,7 @@ export function createUI(app) {
   const unread = { chat: 0, giftee: 0, santa: 0 };
   function drawerOpen() { return !drawer.classList.contains('hidden'); }
   function openDrawer(t = tab) {
-    closeModal();
+    closeModal(); if (games()) t = 'chat';
     tab = t; drawer.classList.remove('hidden'); app.onDrawer(true);
     if (t === 'mail' && S.room?.phase !== 'lobby' && !unread.giftee && unread.santa) box = 'santa';
     renderTabs();
@@ -236,7 +237,7 @@ export function createUI(app) {
   function openModal(kind, build, id = null, onClose = null) {
     const prev = modalOnClose; modalOnClose = null; prev && prev();
     modalKind = kind; modalId = id; modalRefresh = build; modalOnClose = onClose;
-    sheet.className = { pins: 'board', dropView: 'bignote', film: 'filmbox' }[kind] || '';      // the board in the garden, and one note from it
+    sheet.className = { pins: 'board', dropView: 'bignote', film: 'filmbox', nightPick: 'pick' }[kind] || '';      // the board in the garden, and one note from it
     sheet.replaceChildren(...parts(build()));
     modal.classList.remove('hidden');
   }
@@ -300,8 +301,8 @@ export function createUI(app) {
         el('span', { class: 'who' }, el('span', { class: 'nm', text: m.name + (m.slot === me.slot ? ' (you)' : '') }),
           el('span', { class: 'presence', 'data-seen': !on && m.seen ? m.seen : null, text: on ? 'Online' : m.seen ? seenText(m.seen) : 'Offline' })),
         m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
-        m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
-        m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
+        m.wish && !games() ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
+        m.stars && !games() ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
         me.admin && m.guest && !picking ? el('button', { type: 'button', class: 'ghost tiny', title: `${m.name} forgot their PIN`, text: '🔑 New PIN', onclick: () => ask({ kicker: 'forgot their PIN?', title: `Make a new PIN for ${m.name}?`,
           text: `Their old PIN stops working. You get a new one to give to ${m.name}. Everyone in the house sees that you did this.`, yes: 'Make a new PIN', onYes: () => app.send({ t: 'pin', slot: m.slot }), onNo: openModalAgain }) }) : null));
     };
@@ -309,7 +310,7 @@ export function createUI(app) {
       const gone = all.filter(m => picked.has(m.slot)), names = gone.map(m => m.name).join(', ');
       if (!gone.length) return;
       ask({ title: gone.length === 1 ? `Delete ${names}?` : `Delete ${gone.length} people?`,
-        text: `${gone.length === 1 ? 'They lose their' : `${names} lose their`} place, character, wishlist and notes in this house. They can join again with the invite link.`,
+        text: `${gone.length === 1 ? 'They lose their' : `${names} lose their`} place, character, ${games() ? 'coins and wins' : 'wishlist and notes'} in this house. They can join again with the invite link.`,
         yes: 'Yes, delete', onYes: () => { for (const m of gone) if (S.members.get(m.slot)?.name === m.name) app.send({ t: 'kick', slot: m.slot }); openHouse(); }, onNo: openModalAgain });
     } });
     const count = () => { del.disabled = !picked.size; del.textContent = picked.size ? `Delete ${picked.size} ${picked.size === 1 ? 'person' : 'people'}` : 'Tick people to delete'; };
@@ -321,7 +322,7 @@ export function createUI(app) {
   }
   // the new PIN, for the host's eyes only. The house keeps no readable copy, so it is shown once
   function showPin(slot, pin) {
-    const who = app.nameOf(slot), text = `Your new PIN for our Secret Santa house: ${pin}. Sign in as "${who}" and choose your own PIN: ${app.inviteLink()}`;
+    const who = app.nameOf(slot), text = `Your new PIN for our ${games() ? 'games' : 'Secret Santa'} house: ${pin}. Sign in as "${who}" and choose your own PIN: ${app.inviteLink()}`;
     openModal('pin', () => [closeX(), el('span', { class: 'kicker', text: 'only you see this' }), el('h2', { text: `New PIN for ${who}` }), el('p', { class: 'bigpin', text: pin }),
       el('p', { class: 'ask-text', text: `Send it to ${who} now, because it is shown only once. It lets them in one time, and then they choose their own PIN.` }),
       el('div', { class: 'row end' }, el('button', { type: 'button', class: 'ghost', text: 'Copy the message', onclick: async () => { try { await navigator.clipboard.writeText(text); app.toast('Copied'); } catch { app.toast(pin); } } }),
@@ -336,18 +337,19 @@ export function createUI(app) {
   function refreshPeople() { $('#peopleBox')?.replaceWith(buildPeople()); }
   function buildHouse() {
     shownPeople = S.members.size;
-    const r = S.room, me = S.me, lobby = r.phase === 'lobby';
+    const r = S.room, me = S.me, lobby = r.phase === 'lobby', play = games();
     const link = app.inviteLink();
-    const share = () => shareText(`Join our Secret Santa house "${r.title}" 🎄`, link);
-    const copy = async () => { try { await navigator.clipboard.writeText(link); app.toast('Invite link copied 🎄'); } catch { app.toast(link); } };
-    const facts = el('div', { class: 'facts' },
+    const share = () => shareText(play ? `Come and play in our games house "${r.title}" 🎲` : `Join our Secret Santa house "${r.title}" 🎄`, link);
+    const copy = async () => { try { await navigator.clipboard.writeText(link); app.toast(`Invite link copied ${play ? '🎲' : '🎄'}`); } catch { app.toast(link); } };
+    const facts = play ? null : el('div', { class: 'facts' },
       r.budget ? el('span', {}, '🎁 ', el('b', { text: r.budget })) : null,
       r.exchangeAt ? el('span', {}, '📅 gifts ', el('b', { text: app.dateText(r.exchangeAt) })) : null,
       r.revealAt ? el('span', {}, '🎉 reveal ', el('b', { text: app.dateText(r.revealAt) })) : null);
     const out = [closeX(), el('span', { class: 'kicker', text: `hosted by ${r.host}` }), el('h2', { text: r.title }), facts,
       el('div', { class: 'invite' }, el('input', { readonly: true, value: link, onfocus: (e) => e.target.select() }), el('button', { type: 'button', text: 'Copy', onclick: copy }), el('button', { type: 'button', class: 'green', text: 'Share', onclick: share })),
       buildPeople()];
-    if (!me.admin) {
+    if (!me.admin && play) out.push(el('p', { class: 'small host-note', text: `Sit down at any game and play. ${r.host} (the host) can start a Game night, or change how the house looks.` }));
+    if (!me.admin && !play) {
       // guests only see what the host can do, so nobody hunts for a Draw button they don't have
       const msg = lobby ? `Only ${r.host} (the host) can draw names. When everyone is in, ask them to press Draw on their phone or laptop.`
         : r.phase === 'drawn' ? `Names are drawn. ${r.revealAt ? `The reveal happens at ${app.dateText(r.revealAt)}, or when ${r.host} presses Reveal.` : `${r.host} (the host) starts the reveal when it's gift time.`}`
@@ -356,7 +358,8 @@ export function createUI(app) {
     }
     if (me.admin) {
       const n = S.members.size, box2 = el('div', { class: 'host-box' }, el('h3', { text: 'Host controls' }));
-      if (lobby) box2.append(el('p', { class: 'small', text: n < 3 ? `You need at least 3 people to draw names (now ${n}). Share the invite link!` : 'When everyone is in, draw names. Each person secretly gets one giftee. You play too, and you won\'t see the list either.' }),
+      if (play) { const on = app.night.on(); box2.append(el('p', { class: 'small', text: on ? 'A Game night is going on. You can skip a game or end it on the games board.' : 'Pick a few games, everybody plays them one after another, and the best one gets the crown.' }), el('button', { type: 'button', class: 'primary', text: on ? '🏆 See the Game night' : '🏆 Start a Game night', onclick: () => (on ? app.night.board() : app.night.pick()) })); }
+      if (lobby && !play) box2.append(el('p', { class: 'small', text: n < 3 ? `You need at least 3 people to draw names (now ${n}). Share the invite link!` : 'When everyone is in, draw names. Each person secretly gets one giftee. You play too, and you won\'t see the list either.' }),
         n >= 3 ? el('button', { type: 'button', class: 'primary', text: `🎅 Draw names for ${n} people`, onclick: () => ask({ title: `Draw names for ${n} people?`,
           text: `Everyone, you included, secretly gets one person to buy a gift for, and sees it in a pop-up. Nobody new can join after this.`, yes: 'Yes, draw names!', onYes: () => app.send({ t: 'draw' }) }) })
           : el('button', { class: 'primary', disabled: true, text: 'Draw names' }));
@@ -370,20 +373,39 @@ export function createUI(app) {
       const ti = el('input', { value: r.title, maxlength: 40 }), bu = el('input', { value: r.budget || '', maxlength: 30, placeholder: 'e.g. ₹500' });
       const ex = el('input', { type: 'date', value: r.exchangeAt ? r.exchangeAt.slice(0, 10) : '' }), rv = el('input', { type: 'datetime-local', value: r.revealAt || '' });
       box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }); app.toast('Saved'); } },
-        el('label', {}, el('span', { text: 'House name' }), ti), el('label', {}, el('span', { text: 'Gift budget' }), bu),
-        el('label', {}, el('span', { text: 'Gift exchange day' }), ex), el('label', {}, el('span', { text: 'Automatic reveal (optional)' }), rv),
-        el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })),
+        el('label', {}, el('span', { text: 'House name' }), ti), play ? null : [el('label', {}, el('span', { text: 'Gift budget' }), bu),
+        el('label', {}, el('span', { text: 'Gift exchange day' }), ex), el('label', {}, el('span', { text: 'Automatic reveal (optional)' }), rv)],
+        el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })), play ? lookPicker() : '',
         el('label', { class: 'switch' }, el('span', {}, el('b', { text: 'Show “last seen”' }), el('span', { class: 'small', text: 'Everyone sees when people who are offline were last here.' })),
-          el('input', { id: 'seenOn', type: 'checkbox', role: 'switch', checked: !!r.lastSeen, onchange: (e) => { const q = e.target; app.send({ t: 'lastSeen', on: q.checked }); setTimeout(() => { q.checked = !!S.room.lastSeen; }, 2500); } })));       // no connection? Then it goes back to what is true
+          el('input', { id: 'seenOn', type: 'checkbox', role: 'switch', checked: !!r.lastSeen, onchange: (e) => { const q = e.target; app.send({ t: 'lastSeen', on: q.checked }); setTimeout(() => { q.checked = !!S.room.lastSeen; }, 2500); } })),       // no connection? Then it goes back to what is true
+        kindRow());
       out.push(box2);
     }
     out.push(el('div', { class: 'row me' },
-      el('button', { type: 'button', class: 'ghost', text: FILM.label, onclick: openFilm }),
+      play ? null : el('button', { type: 'button', class: 'ghost', text: FILM.label, onclick: openFilm }),
       el('button', { type: 'button', class: 'ghost', text: 'Change my character', onclick: () => { closeModal(); app.openCreator(); } }),
       r.phase === 'revealed' ? el('button', { type: 'button', class: 'green', text: '📸 Group photo by the tree', onclick: () => { closeModal(); app.groupPhoto(); } }) : null,
       r.phase === 'revealed' ? el('button', { type: 'button', class: 'ghost', text: 'Watch the reveal again', onclick: () => { closeModal(); app.replayReveal(); } }) : null,
       el('button', { type: 'button', class: 'ghost', text: 'Sign out', onclick: async () => { await post('/auth/logout'); location.href = '/'; } })));
     return out;
+  }
+
+  // how a games house looks: saved at once, and everybody sees it change
+  function lookPicker() {
+    const pick = (id, icon, label) => el('button', { type: 'button', class: S.room.look === id ? 'on' : '', 'aria-pressed': String(S.room.look === id), text: `${icon} ${label}`, onclick: () => { if (S.room.look !== id) app.send({ t: 'settings', s: { look: id } }); } });
+    return el('div', { id: 'lookRow', class: 'lookrow' }, el('span', { text: 'The garden' }), el('div', { class: 'seg' }, pick('snow', '❄️', 'Snowy'), pick('green', '🌿', 'Green')));
+  }
+  // Secret Santa house ↔ games house. Not while names are drawn, or somebody's secret would be lost
+  function kindRow() {
+    const play = games(), ph = S.room.phase, go = (kind) => app.send({ t: 'kind', kind });
+    const change = () => {
+      if (play) ask({ kicker: 'change the house', title: 'Turn this into a Secret Santa house?', text: `The Christmas things come back, and you can draw names when at least 3 people are here. Everybody keeps their character, coins and wins.${app.night?.on() ? ' The Game night that is going on now ends without a champion.' : ''}`, yes: 'Yes, make it Secret Santa 🎁', no: 'No, keep it', onYes: () => go('santa'), onNo: openModalAgain });
+      else if (ph === 'drawn') ask({ kicker: 'names are drawn', title: 'First the reveal', text: 'Everybody has a secret giftee now, so the house can\'t be changed yet. Do the reveal first, or cancel the draw. You can already play all the games: take the lift.', yes: 'Cancel the draw', no: 'Keep the draw', onNo: openModalAgain,
+        onYes: () => ask({ title: 'Really cancel the draw?', text: 'Everyone loses their giftee, and the notes they sent as a Secret Santa. This can\'t be undone.', yes: 'Yes, cancel the draw', no: 'No, keep it', onYes: () => app.send({ t: 'undraw' }), onNo: openModalAgain }) });
+      else ask({ kicker: 'change the house', title: 'Turn this into a games house?', text: `No more names and gifts, just a house to play in. Everybody keeps their character, coins and wins. Wishlists and dates are hidden, and come back if you change it back.${ph === 'revealed' ? '\n\nOne thing is lost: the list of who was whose Secret Santa, with the reveal and the Santa mail. Take the group photo first!' : ''}`, yes: 'Yes, make it a games house 🎲', no: 'No, keep it', onYes: () => go('games'), onNo: openModalAgain });
+    };
+    return el('div', { class: 'kindrow' }, el('div', {}, el('b', { text: play ? 'Doing a Secret Santa?' : 'Just want to play?' }), el('span', { class: 'small', text: play ? 'Turn this into a Secret Santa house. You can always change it back.' : 'Turn this into a games house. You can always change it back.' })),
+      el('button', { type: 'button', class: 'ghost', text: play ? '🎁 Secret Santa' : '🎲 Games house', onclick: change }));
   }
 
   // ───────── "I bought my gift" (a present appears under the tree) ─────────
@@ -503,6 +525,7 @@ export function createUI(app) {
   $('#houseBtn').onclick = () => (modalKind === 'house' ? closeModal() : openHouse());
   $('#stockBtn').onclick = () => (modalKind === 'stockings' ? closeModal() : openStockings());
   $('#dropBtn').onclick = () => { if (app.isPlacing()) { app.cancelDrop(); app.toast('Cancelled'); } else app.beginDrop(); };
+  $('#nightChip').onclick = () => (modalKind === 'night' ? closeModal() : app.night.board());
   $('#gifteeChip').onclick = () => { if (!S.giftee) return; if (S.room?.phase === 'revealed') openStockings(S.giftee.slot); else giftTag({ giftee: S.giftee }); };
 
   // someone coming online or going only redraws the list, so the host's half-typed settings stay
@@ -510,7 +533,7 @@ export function createUI(app) {
     if (modalKind === 'house') { if (shownPeople === S.members.size) { refreshPeople(); const q = $('#seenOn'); if (q) q.checked = !!S.room.lastSeen; } else refreshModal('house'); }
     if (modalKind === 'stockings') refreshModal('stockings');
   }
-  function renderRoom() { refreshModal('house'); refreshModal('pins'); if (tab === 'mail') renderMail(); badges(); }
+  function renderRoom() { if (games() && tab === 'mail') { tab = 'chat'; if (drawerOpen()) renderTabs(); } refreshModal('house'); refreshModal('pins'); if (tab === 'mail') renderMail(); badges(); }
 
   return {
     gate, hideGate, creator,
@@ -521,5 +544,6 @@ export function createUI(app) {
     modalOpen: () => !!modalKind || !creatorEl.classList.contains('hidden') || !gateEl.classList.contains('hidden'),
     closeTop: () => { if (modalKind) { closeModal(); return true; } if (drawerOpen()) { closeDrawer(); return true; } if (!creatorEl.classList.contains('hidden') && cCanCancel) { closeCreator(false); return true; } return false; },
     closeAll: () => { closeModal(); closeDrawer(); },
+    panel: { el, ask, closeX, open: openModal, close: closeModal, refresh: refreshModal },      // for the panels of the Game night (night.js)
   };
 }
