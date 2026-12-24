@@ -88,7 +88,7 @@ float thawE(vec3 p) { vec2 u = p.xz + p.y * vec2(.37, .61); return uThaw * ${SPA
     for (const p of next.put) { const [o, , now] = p, fresh = await learn(o, [].concat(now)); if (worn !== mine) return; o.material = now; mine.put.push(p); if (fresh) await rest(2); }
     for (const o of garden.children) if (o.isInstancedMesh && await learn(o, [o.material])) await rest(2);
   }
-  function off() { if (!worn) return; for (const [o, was, now] of worn.put) if (o.material === now) o.material = was; const old = worn.pairs; setTimeout(() => { for (const [, c] of old) c.dispose(); }, 9000); worn = null;      // (later: the graphics chip may still be learning them) drops.visible = false; sag(0); shorten(0); }
+  function off() { if (!worn) return; for (const [o, was, now] of worn.put) if (o.material === now) o.material = was; const old = worn.pairs; setTimeout(() => { for (const [, c] of old) c.dispose(); }, 9000); worn = null; drops.visible = false; sag(0); shorten(0); }      // (dispose later: the graphics chip may still be learning them)
   // k = how far, way = 1 while it melts and 0 while it snows again
   function update(dt, k, way) {
     U.uThaw.value = Math.min(1.1, k / BARE); U.uWet.value += (way - U.uWet.value) * Math.min(1, dt * 3); sag(k); shorten(k); rain(dt, k, way > 0); if (!worn) return;

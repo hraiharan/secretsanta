@@ -70,5 +70,5 @@ export function createBanter(app) {
     else if (!open && id && e.key.toLowerCase() === 't' && !e.repeat && !e.target.closest?.('input, textarea, select') && (app.staged() || inPanel.isConnected) && !document.querySelector('#modal:not(.hidden), .st-menu:not([hidden])')) { e.stopPropagation(); e.preventDefault(); show(); }
   }, true);
 
-  return { sync, hear, load, close, isOpen: () => open, button: (q) => (q === id ? inPanel : null) };
+  return { here: () => id, wide: () => wide.matches, sync, hear, load, close, isOpen: () => open, button: (q) => (q === id ? inPanel : null) };
 }

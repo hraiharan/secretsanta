@@ -15,8 +15,8 @@ const LOOK = [
 ];
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, tall = innerWidth < innerHeight, people = st.crew(), me = people[ctx.me()] || null; let v = null, T = null, world = null, round = 0, phase = '', moving = [], doors = [], broke = new Set(), heard = 0, watch = -1, gate = 0, askAt = 0, waves = [], Q = null, line = null, lineAt = 0, hint = '';
-  st.dress('nocrew pad3'); st.shadow(15); Object.assign(cam, { dist: tall ? 8.8 : 8.4, pitch: tall ? 0.52 : 0.44, wide: 44, fov: 46, ease: 8 }); const FAR = cam.dist, PITCH = cam.pitch;
+  const { scene, fx, sfx, cam } = st, people = st.crew(), me = people[ctx.me()] || null; let v = null, T = null, world = null, round = 0, phase = '', moving = [], doors = [], broke = new Set(), heard = 0, watch = -1, gate = 0, askAt = 0, waves = [], Q = null, line = null, lineAt = 0, hint = '';
+  st.dress('nocrew pad3'); st.shadow(15); let tall, FAR, PITCH; (st.turn = (t) => { tall = t; FAR = t ? 8.8 : 8.4; PITCH = t ? 0.52 : 0.44; Object.assign(cam, { dist: FAR, pitch: PITCH, wide: 44, fov: 46, ease: 8 }); })(st.tall);
   st.pad([{ id: 'throw', icon: '❄️', label: 'Throw', key: 'f', key2: 'e' }, { id: 'slide', icon: '🛷', label: 'Slide', key: 'shift', key2: 'c' }, { id: 'jump', icon: '⤒', label: 'Jump', key: ' ', big: true }]);
   const X = (s, u) => bend(T, s) + u, slope = (s) => (bend(T, s + 0.5) - bend(T, s - 0.5)), clock = () => (ctx.now() - v.t0) / 1000;
   const balls = snowballs(st, { me, people, ground: (x, z) => (T ? groundAt(T, clamp(x - bend(T, -z), -HALF, HALF), -z, clock()) : 0), hit(b) { if (!Q || Q.done || Q.safe > 0) return; knock(-1, 0, 2.4, 0.5); splat(); fx.burst(me.x, me.y + 1, me.z, { n: 16 }); ctx.say(b.by, 'Hehe!'); } });

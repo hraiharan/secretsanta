@@ -484,7 +484,8 @@ body.game-open #hint { opacity: 0; }
   #caption { font-size: 18px; max-width: calc(100vw - 24px); }
 }
 /* phone on its side: panels on the right, the house and your joystick on the left */
-@media (max-height: 500px) and (orientation: landscape) {
+/* (from 560px wide: an Android keyboard makes an upright phone "landscape" too, 390 × 380) */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
   #hud { padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); gap: 8px; }
   .brand .kicker { font-size: 9px; letter-spacing: .12em; }
   .brand b { font-size: 16px; }
@@ -668,7 +669,7 @@ body:is(.evening, .night, .in-tower) :is(.brand b, #floorTag) { text-shadow: 0 1
   #moveBtn { right: max(27px, calc(env(safe-area-inset-right) + 7px)); bottom: max(136px, calc(env(safe-area-inset-bottom) + 126px)); }
   #moves { right: max(14px, env(safe-area-inset-right)); bottom: max(204px, calc(env(safe-area-inset-bottom) + 194px)); grid-template-columns: repeat(4, 74px); }
 }
-@media (max-height: 500px) and (orientation: landscape) {
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
   #lift { padding: 6px; }
   #liftBtn { width: 62px; height: 62px; bottom: max(38px, env(safe-area-inset-bottom)); right: max(24px, env(safe-area-inset-right)); } #liftBtn i { font-size: 25px; }
   #moveBtn { width: 50px; height: 50px; right: max(102px, calc(env(safe-area-inset-right) + 78px)); bottom: max(44px, calc(env(safe-area-inset-bottom) + 6px)); }

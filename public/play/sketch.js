@@ -5,7 +5,7 @@ const PENS = [7, 17, 42], FULL = 8600;
 
 export default (ctx) => {
   const word = box('s-word'), wrap = el('div', { class: 's-wrap' }), cv = el('canvas', { 'aria-label': 'The drawing' }), over = part(el('div')), paper = el('div', { class: 's-paper' }, cv, over.node), tools = box('s-tools'), near = el('p', { class: 's-near', 'aria-live': 'polite' }), crowd = people(ctx, ctx.count());
-  const chat = talk(ctx, { empty: 'Guesses show up here.' }), line = typeLine(ctx, { hint: 'What is it?', button: 'Guess', max: 40, onsend: (t) => { last = t; near.textContent = ''; ctx.act({ k: 'guess', t }); } }); line.input.autocapitalize = 'off'; line.input.spellcheck = false;
+  const chat = talk(ctx, { empty: 'Guesses show up here.' }), line = typeLine(ctx, { hint: 'What is it?', button: 'Guess', max: 40, onsend: (t) => { last = t; near.textContent = ''; return ctx.act({ k: 'guess', t }); } }); line.input.autocapitalize = 'off'; line.input.spellcheck = false;
   const root = el('div', { class: 'p-root p-sketch' }, word.node, wrap, tools.node, near, chat.node, line.node, crowd.node); wrap.append(paper);
   const g2 = cv.getContext('2d'); let v = null, lines = [], used = 0, ink = 0, pen = 1, size = 0, last = '', turn = -1, phase = '', heard = -1, todo = [], batch = null, sender = 0, mine = false, shownNear = 0;
 

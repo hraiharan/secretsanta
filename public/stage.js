@@ -25,33 +25,38 @@ export function createStage(app) {                          // app: { renderer, 
   const leaveTV = () => { const b = now?.back; api.hide(); b?.(); };
   root.append(off, zone, el('div', { class: 'st-top' }, menuBtn, title.node, time), crew.node, info.node, banner.node, tip, joy, pad, menu.node);
   function drawMenu() {
-    menu.node.hidden = !menuOpen; if (!menuOpen || !now) return; const c = now.ctx, plays = c.me() >= 0;
+    menu.node.hidden = !menuOpen; if (!menuOpen || !now) return; loose(); const c = now.ctx, plays = c.me() >= 0;
     menu([c.id, plays, Date.now()], () => el('div', {}, el('h2', { text: c.info.name }), el('ul', { class: 'rules' }, c.info.rules.map(r => el('li', { text: r }))), el('div', { class: 'row' }, plays ? el('button', { type: 'button', class: 'ghost', text: 'Leave the game', onclick: () => { shut(); c.leave(); } }) : null, el('button', { type: 'button', class: 'primary', text: plays ? 'Keep playing' : 'Keep watching', onclick: () => { menuOpen = false; drawMenu(); } }), plays ? null : el('button', { type: 'button', class: 'ghost', text: 'Stop watching', onclick: leaveTV }))));
   }
 
   // ───────── joystick, buttons and keys ─────────
   const input = { x: 0, z: 0, pressed: new Set(), held: new Set(), hit(id) { const h = this.pressed.has(id); this.pressed.delete(id); return h; }, holds(id) { return this.held.has(id); } };
   let stick = null; const knob = joy.firstChild;
+  const freeStick = () => { stick = null; input.x = input.z = 0; knob.style.transform = ''; joy.style.left = joy.style.top = ''; joy.classList.remove('on'); };
+  // a finger or key whose "up" never arrives (app in the background, the menu on top, the game closed) must not keep running or block the next touch
+  function loose() { keys.clear(); input.held.clear(); input.pressed.clear(); freeStick(); const p = now?.point; if (p && p.id != null) { p.id = null; p.cancel?.(); } }
+  addEventListener('blur', loose); addEventListener('pagehide', loose); document.addEventListener('visibilitychange', loose);
+  // a first finger on the glass means the joystick's old one is long gone
   zone.addEventListener('pointerdown', (e) => {
-    if (!now) return; e.preventDefault(); const p = now.point; if (p && p.down?.(e.clientX, e.clientY, e) !== false) { p.id = e.pointerId; zone.setPointerCapture(e.pointerId); return; }
-    if (stick || !now.walks || e.clientX > innerWidth * 0.62) return; zone.setPointerCapture(e.pointerId); stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.classList.add('on');
+    if (!now) return; e.preventDefault(); if (stick && e.isPrimary && e.pointerType === stick.type) freeStick(); const p = now.point; if (p && p.down?.(e.clientX, e.clientY, e) !== false) { p.id = e.pointerId; zone.setPointerCapture(e.pointerId); return; }
+    if (stick || !now.walks || e.clientX > innerWidth * 0.62) return; zone.setPointerCapture(e.pointerId); stick = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY }; joy.style.left = e.clientX + 'px'; joy.style.top = e.clientY + 'px'; joy.classList.add('on');
   });
   zone.addEventListener('pointermove', (e) => {
     if (now?.point && now.point.id === e.pointerId) { now.point.move?.(e.clientX, e.clientY, e); return; } if (!stick || stick.id !== e.pointerId) return;
     let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const d = Math.hypot(dx, dy), R = 52; if (d > R) { stick.x += dx * (1 - R / d); stick.y += dy * (1 - R / d); joy.style.left = stick.x + 'px'; joy.style.top = stick.y + 'px'; dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`; const k = Math.min(1, Math.hypot(dx, dy) / R), a = Math.atan2(dy, dx), s = k < 0.18 ? 0 : (k - 0.18) / 0.82; input.x = Math.cos(a) * s; input.z = Math.sin(a) * s;
   });
-  const letGo = (e) => { if (now?.point && now.point.id === e.pointerId) { now.point.id = null; now.point.up?.(e.clientX, e.clientY, e); return; } if (!stick || stick.id !== e.pointerId) return; stick = null; input.x = input.z = 0; knob.style.transform = ''; joy.style.left = joy.style.top = ''; joy.classList.remove('on'); };
-  zone.addEventListener('pointerup', letGo); zone.addEventListener('pointercancel', letGo); root.addEventListener('contextmenu', (e) => e.preventDefault());
+  const letGo = (e) => { if (now?.point && now.point.id === e.pointerId) { now.point.id = null; if (e.type === 'pointerup') now.point.up?.(e.clientX, e.clientY, e); else now.point.cancel?.(); return; } if (stick && stick.id === e.pointerId) freeStick(); };
+  zone.addEventListener('pointerup', letGo); zone.addEventListener('pointercancel', letGo); zone.addEventListener('lostpointercapture', letGo); root.addEventListener('contextmenu', (e) => e.preventDefault());
   const KEY = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
   addEventListener('keydown', (e) => {
     if (!now || !api.shown() || e.target.closest?.('input, textarea')) return; const k = e.key.toLowerCase(); if (k === 'escape') { menuOpen = !menuOpen; drawMenu(); return; } if (KEY[k]) { keys.add(k); e.preventDefault(); }
     const b = now.buttons.find(q => q.key === k || q.key2 === k); if (b) { e.preventDefault(); if (!e.repeat) press(b.id); }
   });
-  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); const b = now?.buttons.find(q => q.key === k || q.key2 === k); if (b) input.held.delete(b.id); }); addEventListener('blur', () => { keys.clear(); input.held.clear(); });
+  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); const b = now?.buttons.find(q => q.key === k || q.key2 === k); if (b) input.held.delete(b.id); });
   function press(id) { const b = now?.buttons.find(q => q.id === id); if (!b || b.node.hidden || b.node.classList.contains('cool')) return; input.pressed.add(id); input.held.add(id); b.node.classList.add('down'); setTimeout(() => b.node.classList.remove('down'), 110); }
   function makePad(list, mid = false) {
-    pad.classList.toggle('mid', mid); now.buttons = list; fill(pad, list.map(b => { b.node = el('button', { type: 'button', class: 'st-b' + (b.big ? ' big' : ''), 'aria-label': b.label }, el('i', { text: b.icon }), el('span', { text: b.label })); b.node.addEventListener('pointerdown', (e) => { e.preventDefault(); b.node.setPointerCapture(e.pointerId); press(b.id); }); for (const n of ['pointerup', 'pointercancel']) b.node.addEventListener(n, () => input.held.delete(b.id)); return b.node; }));
+    pad.classList.toggle('mid', mid); input.held.clear(); input.pressed.clear(); now.buttons = list; fill(pad, list.map(b => { b.node = el('button', { type: 'button', class: 'st-b' + (b.big ? ' big' : ''), 'aria-label': b.label }, el('i', { text: b.icon }), el('span', { text: b.label })); b.node.addEventListener('pointerdown', (e) => { e.preventDefault(); b.node.setPointerCapture(e.pointerId); press(b.id); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.node.addEventListener(n, () => input.held.delete(b.id)); return b.node; }));
   }
   function readKeys() { if (stick) return; if (now.auto) { input.x = now.auto.x; input.z = now.auto.z; return; } let x = 0, z = 0; for (const k of keys) { x += KEY[k][0]; z += KEY[k][1]; } const d = Math.hypot(x, z) || 1; input.x = x / d; input.z = z / d; }
 
@@ -114,11 +119,11 @@ export function createStage(app) {                          // app: { renderer, 
   function open(M, ctx, back) {
     if (now) stop(); const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 160); scene.environment = app.environment;
     const sun = new THREE.DirectionalLight('#fff3df', 2.3), hemi = new THREE.HemisphereLight('#ffffff', '#c9d2e4', 1), sunOff = V(7, 15, 8); sun.castShadow = true; sun.shadow.mapSize.setScalar(app.lite ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; scene.add(sun, sun.target, hemi);
-    const st = now = { ctx, M, back, scene, camera, sun, hemi, sunOff, input, buttons: [], walks: true, point: null, on: false, ended: false, all: [], people: [], g: null, t: 0, sfx: sounds(ctx.sound), fx: null, C: ctx.C, lite: app.lite, reduced: app.reduced, touch: ctx.touch, now: ctx.now, me: ctx.me(), px: 0.02, hold: null, party: null,
+    const st = now = { ctx, M, back, scene, camera, sun, hemi, sunOff, input, buttons: [], walks: true, point: null, on: false, ended: false, all: [], people: [], g: null, t: 0, sfx: sounds(ctx.sound), fx: null, C: ctx.C, lite: app.lite, reduced: app.reduced, touch: ctx.touch, now: ctx.now, me: ctx.me(), px: 0.02, hold: null, party: null, tall: innerWidth < innerHeight, turn: null,      // turn(tall): the phone was turned, a game frames its picture again
       cam: { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, dist: 13, pitch: 0.86, yaw: 0, fov: 40, wide: 40, ease: 5, shake: 0, snap: true, look(x, y, z, now) { this.tx = x; this.ty = y; this.tz = z; if (now) this.snap = true; } },
       avatar: (i, o) => { const a = avatar(st, i, o); st.all.push(a); return a; }, crew(o) { st.people = Array.from({ length: ctx.count() }, (_, i) => st.avatar(i, o)); return st.people; },
       shadow(size) { const s = sun.shadow.camera; s.left = s.bottom = -size; s.right = s.top = size; s.near = 1; s.far = 60; s.updateProjectionMatrix(); }, pad: makePad,
-      button(id, o) { const b = st.buttons.find(q => q.id === id); if (!b) return; if ('hidden' in o) b.node.hidden = o.hidden; if (o.icon && o.icon !== b.icon) { b.icon = o.icon; b.node.firstChild.textContent = o.icon; } if (o.label && o.label !== b.label) { b.label = o.label; b.node.lastChild.textContent = o.label; b.node.setAttribute('aria-label', o.label); } if ('glow' in o) b.node.classList.toggle('glow', !!o.glow); if (o.cool) { b.node.style.setProperty('--cool', o.cool + 's'); b.node.classList.remove('cool'); void b.node.offsetWidth; b.node.classList.add('cool'); clearTimeout(b.timer); b.timer = setTimeout(() => b.node.classList.remove('cool'), o.cool * 1000); } },
+      button(id, o) { const b = st.buttons.find(q => q.id === id); if (!b) return; if ('hidden' in o) { b.node.hidden = o.hidden; if (o.hidden) input.held.delete(id); } if (o.icon && o.icon !== b.icon) { b.icon = o.icon; b.node.firstChild.textContent = o.icon; } if (o.label && o.label !== b.label) { b.label = o.label; b.node.lastChild.textContent = o.label; b.node.setAttribute('aria-label', o.label); } if ('glow' in o) b.node.classList.toggle('glow', !!o.glow); if (o.cool) { b.node.style.setProperty('--cool', o.cool + 's'); b.node.classList.remove('cool'); void b.node.offsetWidth; b.node.classList.add('cool'); clearTimeout(b.timer); b.timer = setTimeout(() => b.node.classList.remove('cool'), o.cool * 1000); } },
       say(text, sub = '', ms = 1600, cls = '') { clearTimeout(st.sayT); banner.reset(); banner.node.className = 'st-banner ' + cls; banner([text, sub], () => (text ? [el('b', { text }), sub ? el('span', { text: sub }) : null] : null)); if (ms) st.sayT = setTimeout(() => { banner.reset(); banner(['', Date.now()], () => null); }, ms); },
       // 3 · 2 · 1 · go, in step on every phone. Returns true once the round is running
       countdown(t0, word = 'Go!') { const left = (t0 - ctx.now()) / 1000, n = Math.ceil(left); if (n !== st.cd) { const old = st.cd; st.cd = n; if (n > 0 && n <= 3) { st.say(String(n), '', 950, 'num'); st.sfx.tick(); } else if (n <= 0 && old > 0 && old < 9) { st.say(word, '', 800, 'num go'); st.sfx.go(); } } return left <= 0; },
@@ -143,7 +148,7 @@ export function createStage(app) {                          // app: { renderer, 
   function stop() { if (!now) return; const st = now; api.hide(); now = null; try { st.game.stop?.(); } catch (e) { console.error(e); } clearTimeout(st.sayT); clearTimeout(st.tipT); clearTimeout(st.endT); for (const a of st.all) a.gone(); st.sun.shadow.map?.dispose(); dispose(st.scene); input.x = input.z = 0; input.pressed.clear(); input.held.clear(); fill(pad); }
   function frame(dt, t) {
     const st = now; if (!st) return null; st.t = t; if (st.hold?.fn()) st.hold.go(); readKeys(); if (st.ended) { input.x = input.z = 0; } st.game.frame(dt, t); input.pressed.clear(); for (const a of st.all) if (!a.hidden) pose(a, dt, t); if (st.party?.length && Math.random() < dt * 7) { const a = st.people[st.party[Math.floor(Math.random() * st.party.length)]]; st.fx.burst(a.x + (Math.random() - 0.5) * 3, a.y + 3 + Math.random() * 1.5, a.z + (Math.random() - 0.5) * 2, { n: 12, color: ['#ffe08a', '#ff6f61', '#7fd8a0', '#8fc7ff', '#ffffff'], speed: 2.6, up: 2.4, size: 0.9, max: 1.5, g: 4 }); } st.fx.update(dt);
-    const c = st.cam, k = c.snap ? 1 : Math.min(1, dt * c.ease), asp = innerWidth / innerHeight; c.snap = false; c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.z = lerp(c.z, c.tz, k); c.shake = Math.max(0, c.shake - dt * 1.6); const sh = st.reduced ? 0 : c.shake * c.shake * 0.5;
+    const c = st.cam, k = c.snap ? 1 : Math.min(1, dt * c.ease), asp = innerWidth / innerHeight || 1; c.snap = false; if (asp < 1 !== st.tall) { st.tall = asp < 1; st.turn?.(st.tall); } c.x = lerp(c.x, c.tx, k); c.y = lerp(c.y, c.ty, k); c.z = lerp(c.z, c.tz, k); c.shake = Math.max(0, c.shake - dt * 1.6); const sh = st.reduced ? 0 : c.shake * c.shake * 0.5;
     // on an upright phone the picture is narrow: open the lens so that the same width stays visible
     const half = Math.tan(c.wide * Math.PI / 360), fov = asp < 1 ? Math.min(78, Math.atan(half / asp * 0.92) * 360 / Math.PI) : c.fov; if (Math.abs(st.camera.fov - fov) > 0.05 || st.camera.aspect !== asp) { st.camera.fov = fov; st.camera.aspect = asp; st.camera.updateProjectionMatrix(); } st.px = 2 * c.dist * Math.tan(fov * Math.PI / 360) / innerHeight;
     const cp = Math.cos(c.pitch), y = c.y + Math.sin(c.pitch) * c.dist; st.camera.position.set(c.x + Math.sin(c.yaw) * cp * c.dist + (Math.random() - 0.5) * sh, y + (Math.random() - 0.5) * sh, c.z + Math.cos(c.yaw) * cp * c.dist); st.camera.lookAt(c.x, c.y, c.z);
@@ -151,8 +156,8 @@ export function createStage(app) {                          // app: { renderer, 
   }
   const api = {
     shown: () => !!now?.on, get engine() { return now; }, frame, wants: () => !!now?.game.wants?.(),
-    show() { if (!now || now.on) return; now.on = true; SOLID.envMapIntensity = ROOM_LIGHT; root.classList.remove('hidden'); document.body.classList.add('in-stage'); app.music?.(false); document.activeElement?.blur?.(); },
-    hide() { if (!now?.on) return; now.on = false; SOLID.envMapIntensity = 1; root.classList.add('hidden'); document.body.classList.remove('in-stage'); shut(); app.music?.(true); },
+    show() { if (!now || now.on) return; loose(); now.on = true; SOLID.envMapIntensity = ROOM_LIGHT; root.classList.remove('hidden'); document.body.classList.add('in-stage'); app.music?.(false); document.activeElement?.blur?.(); },
+    hide() { if (!now?.on) return; loose(); now.on = false; SOLID.envMapIntensity = 1; root.classList.add('hidden'); document.body.classList.remove('in-stage'); shut(); app.music?.(true); },
     update(g, pub, mine) { if (!now) return; now.g = mine || g; now.me = mine ? mine.me : -1; root.classList.toggle('watching', now.me < 0); now.game.update(now.g, pub); if (!now.ended) for (const A of now.people || []) if (now.g.out?.[A.i] && !A.hidden) A.show(false); if (menuOpen) drawMenu(); }, live(p, a) { now?.game.live?.(p, a); }, extra(x) { now?.game.extra?.(x); }, stop,
     // the last round is over: let the winners jump for a moment, then go back to the table
     end(g, pub, done) { const st = now; if (!st || st.ended) return; st.ended = true; st.g = g; const wait = st.game.over?.(g, pub), go = () => { if (now !== st) return; clearTimeout(st.endT); st.hold = null; finale(st, pub, done); }; if (typeof wait === 'function' && st.on) { st.hold = { fn: wait, go }; st.endT = setTimeout(go, 9000); } else go(); },

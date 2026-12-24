@@ -43,8 +43,8 @@
   #banterPops { left: 10px; right: 10px; bottom: auto; top: calc(max(6px, env(safe-area-inset-top)) + 106px); } #banterPops p { font-size: 14px; }
   body.in-stage #banterPops { top: auto; bottom: calc(max(30px, env(safe-area-inset-bottom) + 20px) + 160px); }
 }
-/* a phone on its side: on the left half, the full height */
-@media (max-height: 500px) and (orientation: landscape) {
+/* a phone on its side: on the left half, the full height (min-width: an upright Android phone with its keyboard up is also wider than high) */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
   #banter { left: max(8px, env(safe-area-inset-left)); right: auto; top: max(8px, env(safe-area-inset-top)); width: min(420px, 48vw); height: auto; } #banter > header { padding: 5px 8px 11px 14px; } #banter .bt-x { width: 34px; height: 34px; }
   body.in-stage #banter:not(.typing) { height: auto; } #banter .bt-lines { flex: 1 1 0; height: auto; min-height: 0; } #banter:not(.typing) .bt-log { display: none; } .bt-tabs { padding: 5px 8px; } .bt-tabs button { height: 36px; } #banter .bt-type { padding: 6px 8px; } #banter .bt-note { padding: 6px 12px 7px; }
   #banter.typing { height: auto; } #banter.typing > header { display: none; }
@@ -52,8 +52,8 @@
   #game.tall:has(.bt-open) > footer { right: 142px; }
 }
 /* a game that takes the whole phone: only the newest line, in the head over the name of the game, so it never covers a question or a drawing */
-@media (max-width: 640px), (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 640px), (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
   body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops { left: calc(max(6px, env(safe-area-inset-left)) + 6px); right: auto; top: max(6px, env(safe-area-inset-top)); bottom: auto; height: 54px; align-content: center; max-width: calc(100vw - 232px); }
   body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops :is(p:not(:last-child), .face, small) { display: none; } body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 3px 10px; border-radius: 13px; font-size: 13px; line-height: 1.18; box-shadow: 0 0 0 2px var(--tar); }
 }
-@media (max-height: 500px) and (orientation: landscape) { body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops { height: 46px; max-width: min(400px, calc(100vw - 370px)); } }
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) { body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops { height: 46px; max-width: min(400px, calc(100vw - 370px)); } }

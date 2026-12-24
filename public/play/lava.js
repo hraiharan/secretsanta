@@ -10,7 +10,7 @@ const PAPER = ['#d42f33', '#1f8f4c', '#2f7fd0', '#f2a71b', '#8a45c4'], GIFT = { 
 
 export default (st, ctx) => {
   const { scene, fx, sfx, cam } = st, people = st.crew(), me = st.people[ctx.me()] || null; let g = null, L = null, world = null, round = 0, seen = [], alive = false, power = {}, near = -1, phase = '', watch = -1, box, ribbon, rocks = [], gifts = [], lavaY = -0.35;
-  scene.background = new THREE.Color('#4a1420'); scene.fog = new THREE.Fog('#4a1420', 24, 52); st.hemi.color.set('#ffe3d2'); st.hemi.groundColor.set('#ff5a20'); st.hemi.intensity = 1.1; st.sun.intensity = 2.4; Object.assign(cam, innerWidth < innerHeight ? { dist: 17.5, pitch: 0.92, wide: 42, fov: 40 } : { dist: 20.5, pitch: 0.86, wide: 42, fov: 40 });
+  scene.background = new THREE.Color('#4a1420'); scene.fog = new THREE.Fog('#4a1420', 24, 52); st.hemi.color.set('#ffe3d2'); st.hemi.groundColor.set('#ff5a20'); st.hemi.intensity = 1.1; st.sun.intensity = 2.4; (st.turn = (tall) => Object.assign(cam, tall ? { dist: 17.5, pitch: 0.92, wide: 42, fov: 40 } : { dist: 20.5, pitch: 0.86, wide: 42, fov: 40 }))(st.tall);
   st.pad([{ id: 'push', icon: '✋', label: 'Shove', key: 'e', key2: 'f' }, { id: 'jump', icon: '⤒', label: 'Jump', key: ' ', big: true }]);
 
   // the lava: dark plates with glowing cracks in between (every point of the picture asks which two plates are nearest)

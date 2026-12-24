@@ -22,8 +22,11 @@ const COSTUMES = [['reindeer', 'Reindeer'], ['elf', 'Elf'], ['tiger', 'Tiger'], 
 const STYLES = [['story', 'Storybook'], ['anime', 'Anime'], ['clay', 'Clay film'], ['paper', 'Folded paper'], ['doll', 'Knitted doll']];
 const SKINS = ['#f6d2b8', '#f3c6a2', '#e9b48f', '#d9a27c', '#c98d6a', '#8d5a3b', '#5e3a26'];
 async function post(path, data) {
-  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}) });
-  let j = {}; try { j = await r.json(); } catch {}
+  // a request that never answers must not leave a button greyed out for ever, and "Failed to fetch" tells nobody anything
+  let r, j = {};
+  try { r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data || {}), signal: AbortSignal.timeout?.(20000) }); }
+  catch { throw new Error('Could not reach the server. Check your internet and try again.'); }
+  try { j = await r.json(); } catch {}
   if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
   return j;
 }
@@ -96,7 +99,7 @@ export function createUI(app) {
     const go = el('button', { class: 'primary', type: 'submit', text: r.phase === 'lobby' ? 'Join the house' : 'Sign back in' });
     const help = el('p', { class: 'small', text: r.phase === 'lobby' ? 'Make up a PIN and remember it. You stay signed in for 20 days; after that you come back with the same name and PIN.' : 'Forgot your PIN? The host can make you a new one, in the house panel 🏠.' });
     const form = el('form', { class: 'guest', onsubmit: async (e) => {
-      e.preventDefault(); note.textContent = 'Opening the door…';
+      e.preventDefault(); if (go.disabled) return; go.disabled = true; note.textContent = 'Opening the door…';     // every extra tap would count as another wrong PIN
       try {
         const a = await post('/auth/guest', { code: S.code, name: name.value, pin: pin.value, own: own.value });
         if (a.choose) {
@@ -105,11 +108,12 @@ export function createUI(app) {
         }
         localStorage.setItem('ss-name', name.value.trim()); app.onSignedIn();
       } catch (err) { note.textContent = err.message; }
+      finally { go.disabled = false; }
     } }, el('div', { class: 'row' }, name, pin), go, help);
     gateCard.append(form);
     if (o.devLogin) {
       const dn = el('input', { placeholder: 'Test host name', maxlength: 20 });
-      gateCard.append(el('form', { class: 'dev', onsubmit: async (e) => { e.preventDefault(); try { await post('/auth/dev', { name: dn.value }); app.onSignedIn(); } catch (err) { note.textContent = err.message; } } },
+      gateCard.append(el('form', { class: 'dev', onsubmit: async (e) => { e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; try { await post('/auth/dev', { name: dn.value }); app.onSignedIn(); } catch (err) { note.textContent = err.message; } finally { if (b) b.disabled = false; } } },
         el('span', { class: 'small', text: 'Local test sign-in (instead of Google): ' }), dn, el('button', { type: 'submit', text: 'Go' })));
     }
     gateCard.append(note);
@@ -206,7 +210,7 @@ export function createUI(app) {
     if (stick || msg.slot === S.me?.slot) chatList.scrollTop = chatList.scrollHeight;
     if (msg.slot !== S.me?.slot && !(drawerOpen() && tab === 'chat')) { unread.chat++; badges(); }
   }
-  $('#chatForm').onsubmit = (e) => { e.preventDefault(); const i = $('#chatInput'), t = i.value.trim(); if (!t) return; app.send({ t: 'chat', text: t }); i.value = ''; };
+  $('#chatForm').onsubmit = (e) => { e.preventDefault(); const i = $('#chatInput'), t = i.value.trim(); if (!t) return; if (app.send({ t: 'chat', text: t }) !== false) i.value = ''; };
   function renderMail() {
     drawer.querySelectorAll('[data-box]').forEach(b => b.classList.toggle('on', b.dataset.box === box));
     const lobby = !S.room || S.room.phase === 'lobby', g = S.giftee;
@@ -229,7 +233,7 @@ export function createUI(app) {
     if (drawerOpen() && tab === 'mail' && box === b) { mailList.querySelector('.empty')?.remove(); mailList.append(mailRow(msg)); mailList.scrollTop = mailList.scrollHeight; }
     else if (!msg.mine) { unread[b]++; badges(); }
   }
-  $('#mailForm').onsubmit = (e) => { e.preventDefault(); const i = $('#mailInput'), t = i.value.trim(); if (!t) return; app.send({ t: 'mail', box, text: t }); i.value = ''; };
+  $('#mailForm').onsubmit = (e) => { e.preventDefault(); const i = $('#mailInput'), t = i.value.trim(); if (!t) return; if (app.send({ t: 'mail', box, text: t }) !== false) i.value = ''; };
 
   // ───────── modal sheets ─────────
   const modal = $('#modal'), sheet = $('#sheet');
@@ -372,7 +376,7 @@ export function createUI(app) {
       if (r.phase === 'revealed') box2.append(el('p', { class: 'small', text: 'Everyone has seen the reveal. Want another round with the same people?' }), el('button', { type: 'button', class: 'ghost', text: 'Start a new round', onclick: () => ask({ title: 'Start a new round?', text: 'The house goes back to waiting, then you draw names again.', yes: 'Yes, new round', onYes: () => app.send({ t: 'undraw' }) }) }));
       const ti = el('input', { value: r.title, maxlength: 40 }), bu = el('input', { value: r.budget || '', maxlength: 30, placeholder: 'e.g. ₹500' });
       const ex = el('input', { type: 'date', value: r.exchangeAt ? r.exchangeAt.slice(0, 10) : '' }), rv = el('input', { type: 'datetime-local', value: r.revealAt || '' });
-      box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }); app.toast('Saved'); } },
+      box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); if (app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }) !== false) app.toast('Saved'); } },
         el('label', {}, el('span', { text: 'House name' }), ti), play ? null : [el('label', {}, el('span', { text: 'Gift budget' }), bu),
         el('label', {}, el('span', { text: 'Gift exchange day' }), ex), el('label', {}, el('span', { text: 'Automatic reveal (optional)' }), rv)],
         el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })), play ? lookPicker() : '',
@@ -430,7 +434,7 @@ export function createUI(app) {
       el('p', { class: m.wish ? '' : 'empty', text: m.wish || 'Nothing in this stocking yet.' })));
     const out = [closeX(), el('span', { class: 'kicker', text: 'stockings on the mantel' }), el('h2', { text: 'Wishlists' }), giftRow(),
       el('div', { class: 'mywish' }, el('h3', { text: 'Your stocking' }), ta,
-        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: 'Save my wishlist', onclick: () => { app.send({ t: 'wish', text: ta.value }); saved.textContent = 'Saved ✓'; } }), saved)),
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: 'Save my wishlist', onclick: () => { saved.textContent = app.send({ t: 'wish', text: ta.value }) !== false ? 'Saved ✓' : ''; } }), saved)),
       el('ul', { class: 'wishes' }, items)];
     if (focusSlot !== null) setTimeout(() => sheet.querySelector('li.focus')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 80);
     return out;
@@ -461,7 +465,7 @@ export function createUI(app) {
           el('button', { type: 'button', class: 'primary', text: 'Put it there', onclick: () => {
             if (!st.text.trim()) { text.focus(); return; }
             const g = myGiftee(); if (!g) { refreshModal('dropForm'); return; }
-            app.send({ t: 'drop', kind: st.kind, to: g.slot, text: st.text, santa: true, L: spot.L, x: spot.x, z: spot.z });
+            if (app.send({ t: 'drop', kind: st.kind, to: g.slot, text: st.text, santa: true, L: spot.L, x: spot.x, z: spot.z }) === false) return;       // not sent: keep what was written
             closeModal(); app.toast(isTask ? `🎅 Task ${set + 1} of ${max} dropped. Nobody saw a thing…` : '🎅 Dropped. Nobody saw a thing…');
           } }))];
     };

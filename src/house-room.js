@@ -278,7 +278,7 @@ export class HouseRoom extends DurableObject {
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
       giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub), tasks: this.tasksOf(sub),
       music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), night: this.games() ? N.view(this.night(), s => this.slotOf(s)) : null, champs: this.champsView(), now: Date.now(),
-      tables: Object.keys(T.GAMES).flatMap(id => { try { const t = this.table(id); return T.blank(t) ? [] : [{ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined, talk: T.talkers(t).includes(sub) ? t.talk : undefined }]; } catch (e) { console.error(`table ${id}:`, e); return []; } }),
+      tables: Object.keys(T.GAMES).flatMap(id => { try { const t = this.table(id); return T.blank(t) ? [] : [{ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined, talk: T.talkers(t).includes(sub) ? t.talk : undefined, call: T.talkers(t).includes(sub) ? this.callList(t.id) : undefined }]; } catch (e) { console.error(`table ${id}:`, e); return []; } }),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
   }
   chatView(c) { return { id: c.id, slot: this.slotOf(c.sub), name: c.name, text: c.text, ts: c.ts }; }
@@ -354,6 +354,7 @@ export class HouseRoom extends DurableObject {
       if (n && this.games() && N.count(n, t.id, t.round, c, t.winners.filter(s => this.member(s)), id => this.table(id).round)) this.nightChanged(n, n.state === 'done' ? 'end' : 'game');
     }
     if (r.ended && !r.practice) this.frame(T.trophy(t));
+    if (r.moved || r.ended) this.checkCall(t);
     await this.schedule();
   }
   // the best build of a round goes into the gallery; the wall keeps the last twelve
@@ -379,6 +380,30 @@ export class HouseRoom extends DurableObject {
   crowd(t) {
     if (!this.eyes) { this.eyes = []; for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (a?.tv) this.eyes.push([a.sub, a.tv]); } }
     const all = new Set([...t.seats, ...t.players]); for (const [sub, id] of this.eyes) if (id === t.id) all.add(sub); return all;
+  }
+  // ───────── talking out loud (public/voice.js) ─────────
+  // The sound goes straight from phone to phone. The house only knows who is in the call of which game, and passes on the notes with which two
+  // phones find each other. It is noted on the connection (like the television), so it survives the house going to sleep and ends with the connection.
+  callers(id) { const out = []; for (const ws of this.ctx.getWebSockets()) { const a = ws.readyState === 1 && ws.deserializeAttachment(); if (a?.call && (!id || a.call.id === id)) out.push({ ws, sub: a.sub, slot: a.slot, ...a.call }); } return out; }
+  callList(id) { return this.callers(id).map(c => [c.slot, c.key, c.mute]).sort((a, b) => a[0] - b[0]); }
+  setCall(ws, call) { ws.serializeAttachment({ ...ws.deserializeAttachment(), call }); }
+  tellCall(id) { const msg = { t: 'voice', id, on: this.callList(id) }; for (const who of T.talkers(this.table(id))) this.toSub(who, msg); }
+  // after somebody came or went at a table: whoever is not in that game any more is out of its call, and whoever is new hears that there is one
+  checkCall(t) {
+    const all = this.callers(t.id); if (!all.length) return; const ok = T.talkers(t);
+    for (const c of all) if (!ok.includes(c.sub)) { this.setCall(c.ws, undefined); this.send(c.ws, { t: 'voice', id: t.id, on: [] }); }
+    this.tellCall(t.id);
+  }
+  // Two phones usually find a direct way by themselves. Some mobile networks don't allow that: then the sound takes a detour over Cloudflare's relay,
+  // if this house has a key for it (TURN_KEY_ID and TURN_KEY_API_TOKEN, see README). The passwords for it last a day and are made anew after half a day.
+  async ice() {
+    if (this.relay?.till > Date.now()) return this.relay.list;
+    const plain = [{ urls: ['stun:stun.cloudflare.com:3478'] }], { TURN_KEY_ID: id, TURN_KEY_API_TOKEN: key } = this.env; if (!id || !key) return plain;
+    try {
+      const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: '{"ttl":86400}', signal: AbortSignal.timeout(4000) });
+      const list = r.ok ? (await r.json()).iceServers : null; if (!Array.isArray(list)) throw new Error(`answer ${r.status}`);
+      this.relay = { list, till: Date.now() + 12 * 3600e3 }; return list;
+    } catch (e) { console.error('voice relay:', e); return plain; }
   }
   saveTable(id) { clearTimeout(this.saving.get(id)); this.saving.delete(id); this.set('table:' + id, JSON.stringify(this.tables[id])); }
   // the scoreboards: everyone's total, and the champion of each game
@@ -434,6 +459,11 @@ export class HouseRoom extends DurableObject {
       const pos = { x: num(p.x, -20, 13.5), y: num(p.y, -1, 9), z: num(p.z, -9.5, 33), L: Math.round(num(p.L, 0, TOP)), yaw: num(p.yaw, -10, 10), mv: p.mv ? 1 : 0, sit: p.sit ? 1 : 0 };
       this.pos.set(sub, pos); this.toAll({ t: 'pos', slot, p: pos }, sub); return;
     }
+    if (m.t === 'sig') {                         // a note from one phone to another in the same call: how to reach me
+      if (this.limited(sub, 'sig', 20, 160) || !m.d || typeof m.d !== 'object') return;
+      const all = this.callers(), from = all.find(c => c.sub === sub), to = all.find(c => c.key === m.to);
+      if (from && to && from.key === m.from && from !== to && from.id === to.id) this.send(to.ws, { t: 'sig', from: from.key, to: to.key, d: m.d }); return;
+    }
     if (this.limited(sub, 'live', 18, 40)) return;
     const t = this.table(String(m.id)); if (!t) return;
     const p = T.relay(t, sub, m.a, this.gameCtx()); if (p < 0) return;
@@ -455,7 +485,7 @@ export class HouseRoom extends DurableObject {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m.t !== 'string') return;
     const sub = att.sub;
-    if (m.t === 'pos' || m.t === 'live') { this.fast(sub, m); return; }        // many times a second: no database at all
+    if (m.t === 'pos' || m.t === 'live' || m.t === 'sig') { this.fast(sub, m); return; }        // many times a second: no database at all
     const me = this.member(sub);
     if (!me) { this.send(ws, { t: 'kicked' }); try { ws.close(4001, 'not a member'); } catch {} return; }
     const slot = me.slot, admin = sub === this.owner(), phase = this.phase();
@@ -530,6 +560,17 @@ export class HouseRoom extends DurableObject {
         const r = T.banter(t, sub, m.text); if (r.error) return err(r.error);
         for (const who of T.talkers(t)) this.toSub(who, { t: 'banter', id: t.id, round: t.round, line: r.line });
         if (!this.saving.has(t.id)) this.saving.set(t.id, setTimeout(() => this.saveTable(t.id), 1500)); return;
+      }
+      case 'voice': {                            // the call of a game: join, mute, leave
+        if (this.limited(sub, 'voice', 2, 8)) return; const now = att.call;
+        if (m.op === 'join') {
+          const id = String(m.id), may = () => { const t = this.table(id); return !!t && T.talkers(t).includes(sub); }; if (!may()) return err('Only the people in this game can join its call.');
+          const servers = await this.ice(); if (ws.readyState !== 1 || !may()) return;                      // the answer took a moment: still in the game?
+          const key = crypto.randomUUID().slice(0, 13); this.setCall(ws, { id, key, mute: m.mute ? 1 : 0 }); if (now && now.id !== id) this.tellCall(now.id);
+          this.send(ws, { t: 'ice', id, key, servers }); this.tellCall(id);
+        } else if (now && m.op === 'mute') { this.setCall(ws, { ...now, mute: m.mute ? 1 : 0 }); this.tellCall(now.id); }
+        else if (now && m.op === 'leave') { this.setCall(ws, undefined); this.tellCall(now.id); }
+        return;
       }
       case 'emote': {
         if (this.limited(sub, 'say', 2, 4)) return;
@@ -738,6 +779,7 @@ export class HouseRoom extends DurableObject {
   async closed(ws) {
     const att = ws.deserializeAttachment(); if (!att) return; this.eyes = null;
     try { ws.close(1000, 'bye'); } catch {}
+    if (att.call) this.tellCall(att.call.id);
     const m = this.member(att.sub); if (!m) return;
     if (this.ctx.getWebSockets(att.sub).some(w => w !== ws && w.readyState === 1)) return;
     const p = this.pos.get(att.sub); if (p) this.sql.exec('UPDATE members SET pos = ? WHERE sub = ?', JSON.stringify({ ...p, mv: 0 }), att.sub);

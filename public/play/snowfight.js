@@ -10,9 +10,9 @@ const PI = Math.PI, SAFE = 1600, HEARTS = 3, SIDE = [['Red', '#e8433a'], ['Blue'
 const GIFT = { big: ['🌕', 'Giant', 'Giant snowballs!', '#ffffff', 3], triple: ['🔱', 'Triple', 'Three at once!', '#ffd34d', 5], ice: ['🧊', 'Ice', 'Ice balls! They freeze people', '#8fdcff', 5], heart: ['❤️', '', 'A new heart!', '#ff7a8a'], fast: ['👟', '', 'Fast boots!', '#8fe08a'] };
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, tall = innerWidth < innerHeight, people = st.crew(), me = people[ctx.me()] || null; let v = null, Y = null, hold = null, gifts = [], power = null, fast = 0, freeze = 0, dash = 0, wait = 0, heard = 0, watch = 0;
+  const { scene, fx, sfx, cam } = st, people = st.crew(), me = people[ctx.me()] || null; let v = null, Y = null, hold = null, gifts = [], power = null, fast = 0, freeze = 0, dash = 0, wait = 0, heard = 0, watch = 0;
   scene.background = new THREE.Color('#a9cdf2'); scene.fog = new THREE.Fog('#a9cdf2', 26, 56); st.hemi.color.set('#e6f1ff'); st.hemi.groundColor.set('#8fb0dc'); st.hemi.intensity = 1.05; st.sun.color.set('#fff0d2'); st.sun.intensity = 2.5; st.sunOff.set(10, 13, 6); st.shadow(12);
-  Object.assign(cam, { dist: tall ? 15.5 : 16.5, pitch: tall ? 0.9 : 0.84, wide: 40, fov: 40, ease: 6 }); const SHOWN = cam.dist;
+  let tall; (st.turn = (t) => { tall = t; Object.assign(cam, { dist: t ? 15.5 : 16.5, pitch: t ? 0.9 : 0.84, wide: 40, fov: 40, ease: 6 }); })(st.tall);
   st.pad([{ id: 'dash', icon: '💨', label: 'Dash', key: 'e', key2: 'shift' }, { id: 'throw', icon: '❄️', label: 'Throw', key: ' ', key2: 'f', big: true }]);
   const mate = (i, j) => v?.mode === 'teams' && v.team[i] === v.team[j], up = (i) => !v.out[i] && v.down[i] <= ctx.now();
   const rules = { me, people, ground: () => 0, blocks: [], team: (i) => (v?.mode === 'teams' ? v.team[i] : i), hit }, balls = snowballs(st, rules);

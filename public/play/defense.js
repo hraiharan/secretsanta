@@ -105,7 +105,7 @@ export default (st, ctx) => {
 
   // ───────── tapping the village ─────────
   let down = null; const spotAt = (x, y) => { let best = -1, far = 1.02; for (const h of [0, 0.55, 1]) { const p = st.floorAt(x, y, h); if (p) L.spots.forEach((s, i) => { if (h && !S.tw[i]) return; const d = Math.hypot(s[0] - p[0], s[1] - p[1]) + h * 0.12; if (d < far) { far = d; best = i; } }); } return [best, far]; };
-  st.point = { down(x, y) { down = [x, y]; return true; }, move() {}, up(x, y) { const d = down; down = null; if (!d || !S || meI < 0 || st.ended || Math.hypot(x - d[0], y - d[1]) > 22) return; tap(x, y); } };
+  st.point = { down(x, y) { down = [x, y]; return true; }, move() {}, cancel() { down = null; }, up(x, y) { const d = down; down = null; if (!d || !S || meI < 0 || st.ended || Math.hypot(x - d[0], y - d[1]) > 22) return; tap(x, y); } };
   function tap(x, y) {
     const [i, far] = spotAt(x, y), p = st.floorAt(x, y, 0.3); if (S.ph === 'wave' && p && Math.abs(p[0]) < 7 && Math.abs(p[1]) < 8.4) { let g = null, q = 0.95; for (const o of seen.values()) { const e = Math.hypot(o.x - p[0], o.z - p[1] - (o.k === 4 ? 1 : 0)); if (e < q) { q = e; g = o; } } if (i < 0 || (g && far > 0.6)) { toss(g ? [g.x + g.vx * FLIGHT, g.z + g.vz * FLIGHT] : p); return; } }
     if (i < 0) { sel = kind = -1; giving = false; panel(); return; } if (sel !== i) kind = -1; sel = i; giving = false; sfx.tick(); panel();

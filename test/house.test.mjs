@@ -19,4 +19,9 @@ assert.ok(sent.some(m => m.t === 'table' && m.id === 'ladders' && m.pub.phase ==
 const was = JSON.stringify(H.table('ttt')); assert.throws(() => H.play('ttt', (t) => { t.g.matches = null; throw new Error('x'); })); assert.equal(JSON.stringify(H.table('ttt')), was);
 // an alarm that was lost (its time is long past) is set again
 H.alarmAt = alarmAt = Date.now() - 60000; H.table('ttt').deadline = Date.now() + 5000; await H.schedule(); assert.equal(alarmAt, H.table('ttt').deadline, 'set again');
-console.error = real; console.log('house: 8 checks passed'); process.exit(0);
+// the relay for voice calls: without a key only the plain server, with one its passwords (made once, not for every call), and a call never waits for a relay that is down
+const plain = await H.ice(); assert.ok(plain.length === 1 && plain[0].urls[0].startsWith('stun:'), 'without a key'); let asked = [], down = false; const web = globalThis.fetch;
+globalThis.fetch = async (url, o) => { asked.push([url, o]); return down ? new Response('no', { status: 500 }) : Response.json({ iceServers: [{ urls: ['turn:x'], username: 'u', credential: 'c' }] }, { status: 201 }); };
+H.env = { TURN_KEY_ID: 'id1', TURN_KEY_API_TOKEN: 'secret1' }; down = true; assert.deepEqual(await H.ice(), plain, 'the relay is down'); down = false;
+assert.equal((await H.ice())[0].username, 'u'); await H.ice(); assert.equal(asked.length, 2, 'asked once, then remembered'); assert.ok(asked[1][0].includes('/keys/id1/') && asked[1][1].headers.authorization === 'Bearer secret1'); globalThis.fetch = web;
+console.error = real; console.log('house: 13 checks passed'); process.exit(0);

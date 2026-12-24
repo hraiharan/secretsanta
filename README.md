@@ -24,6 +24,9 @@ ground floor and eight floors of games above it. The **lift** (the round button 
 **Vetti Pechu:** the yellow 😜 button in a game opens a chat of its own for the people in that round, with funny ready-made lines (many in
 Tamil slang, with a small translation). Nobody else in the house sees it, and the next round starts with an empty one.
 
+**Voice call:** the microphone button in a game starts or joins a call with the people in that round. The sound goes straight from phone to
+phone, never through the house. Nobody is put into a call automatically, one tap mutes, and leaving the game ends it.
+
 **Coins:** everybody starts with 5. A finished game gives 2, winning gives 10. Tap your coins to spend them in the little shop
 (cocoa for everyone, fireworks, a golden name, a stardust trail, a pet penguin, three special moves, things for your corner), or
 throw one into the fountain for good luck: your next win then pays double.
@@ -66,6 +69,8 @@ The birthday game this came from is kept in `versions/birthday-final/`.
 - **The looks of a games house** (`public/looks.js`) are the same house with parts shown, hidden and recoloured. A part that belongs
   to one kind or look gets `{ only: 'santa' | 'play' | 'snow' | 'green' }` in `kit3d.js`, and a snow material gets
   `userData.snow = true`. `garden.js` grows the grass, trees and flowers, and `thaw.js` melts the snow in patches.
+- **Voice calls** (`public/voice.js`): WebRTC, one direct connection between every two people in the call. The house keeps the list of who is
+  in it and passes on the notes with which two phones find each other (`talking out loud` in `src/house-room.js`).
 - **A new game** needs `src/games/ID.js` (rules), `public/play/ID.js` (screen), `test/play/ID.mjs` (checks and a simulated
   player), one line in `src/games/tables.js`, an entry in `public/content.js` and two or three lines for the talk in `public/shared/banter.js`. Its files only load when somebody opens it.
 - **The buildings** are made in code, without model files. `public/arch.js` has the parts (steel frames, glass, sofas, lamps, plants),
@@ -130,6 +135,15 @@ day. On the free plan nothing is charged when a limit is reached: the house just
 ## Phones
 The game is built for phones first: joystick plus tap to walk, ✋ button to use things, and bottom sheets that stay above
 the keyboard. If the phone struggles, it lowers the resolution and shadows by itself and remembers that for next time.
+
+## Voice calls on difficult networks (optional)
+Two phones usually find a direct way to each other. Some mobile networks don't allow that, and then those two hear nothing. A relay fixes it:
+
+1. Cloudflare dashboard → Realtime → TURN Server → create a TURN key.
+2. `npx wrangler secret put TURN_KEY_ID` and paste the key ID, then `npx wrangler secret put TURN_KEY_API_TOKEN` and paste the secret.
+
+Without a key, calls work as before, only without the detour. Relayed sound is free up to 1,000 GB a month, then $0.05 per GB (December 2026).
+Voice needs https (or localhost), so it does not work over `./start.sh phone`.
 
 ## Android app
 `android/` builds a standalone Android app that connects to the live Worker. It's a native WebView, with Google

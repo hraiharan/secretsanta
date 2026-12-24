@@ -120,10 +120,10 @@ addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passi
 // (v2: the old key stepped down on any hiccup and then stayed blurry for good, so everyone starts fresh.)
 const QUALITY_KEY = 'ss-quality-v2';
 let quality = +(localStorage.getItem(QUALITY_KEY) || 0);
-function applyQuality() {
+function applyQuality(live = false) {
   renderer.setPixelRatio(quality >= 1 ? Math.max(1, FULL_RES * 0.7) : FULL_RES);
   if (quality >= 2) {
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    if (!live) renderer.shadowMap.type = THREE.PCFShadowMap;      // another kind of shadow means new shaders for everything: seconds of standstill in the middle of a game, so only from the next visit on
     sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     renderer.shadowMap.needsUpdate = true;
   }
@@ -137,7 +137,7 @@ function watchSpeed(t) {
   if (span < 2000) return;
   const fps = perf.frames * 1000 / span; perf.frames = 0; perf.t0 = now;
   if (document.hidden || t < 10 || now < perf.calmUntil || quality >= 2) { perf.slow = 0; return; }
-  if (fps < 30) { if (++perf.slow >= 3) { perf.slow = 0; quality++; localStorage.setItem(QUALITY_KEY, quality); applyQuality(); if (quality >= 2) snowLite(); } }
+  if (fps < 30) { if (++perf.slow >= 3) { perf.slow = 0; quality++; localStorage.setItem(QUALITY_KEY, quality); applyQuality(true); if (quality >= 2) snowLite(); } }
   else perf.slow = 0;
 }
 
@@ -2591,6 +2591,9 @@ function updateSleigh(dt) {
 // ───────────────────────── sound (tiny synth, no files) ─────────────────────────
 let AC = null, muted = localStorage.getItem('ss-muted') === '1';
 const ac = () => (AC ||= new (window.AudioContext || window.webkitAudioContext)());
+// no fountain noise or music from a game in your pocket: the sound stops with the screen and comes back only if it was on
+let hushed = false;
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) { if (AC.state === 'running') { hushed = true; AC.suspend(); } } else if (hushed) { hushed = false; AC.resume(); } });
 function tone(f, t0, dur, type = 'sine', gain = 0.1) {
   if (muted) return; const a = ac(), o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -2787,7 +2790,7 @@ function lookOf(m) { return m.cfg || { ...C.presets[m.slot % C.presets.length], 
 // before the next frame is drawn over it.
 const faces = { shots: new Map(), pics: new Map(), wait: new Map(), scene: null, cam: null };
 function faceOf(slot, small = false) {
-  const m = S.members.get(slot), look = m && lookOf(m), e = document.createElement('i'); e.className = 'face' + (small ? ' s' : ''); e.style.setProperty('--c', look?.shirt || '#c9c2b8'); if (!look) return e;
+  const m = S.members.get(slot), look = m && lookOf(m), e = document.createElement('i'); e.className = 'face' + (small ? ' s' : ''); e.dataset.slot = slot; e.style.setProperty('--c', look?.shirt || '#c9c2b8'); if (!look) return e;
   const key = JSON.stringify(look), shot = faces.shots.get(key); if (shot) e.style.backgroundImage = shot; else { if (!faces.wait.has(key)) faces.wait.set(key, { look, list: [] }); faces.wait.get(key).list.push(e); } return e;
 }
 // the pictures in the character maker: the look you are making, once in every style (not remembered: they change with every choice)
@@ -2932,8 +2935,14 @@ function markPoked(id) {
   const d = spotDefs[id]; if (!d || d.special || poked.has(id)) return;
   poked.add(id); localStorage.setItem(pokedKey(), JSON.stringify([...poked])); d.markerSprite.visible = false;
 }
+// On your way to something you tapped: the joystick, another tap or the lift takes over. A long walk must not feel like the game is stuck
+const onWay = (cb) => Object.assign(cb, { visit: true });
+function offWalk() {
+  const P = me(); if (!busy || show || creating || !P?.onArrive?.visit) return false;
+  P.path = []; P.onArrive = null; busy = false; zoomTo(homeZoom()); return true;
+}
 function visit(id, walk = true) {
-  const who = me(); if (!who || !started || busy || show) return;
+  const who = me(); if (!who || !started || show || (busy && !offWalk())) return;
   if (atTable() && spotDefs[id]?.game === atTable()) { games.show(atTable()); return; }
   if (id === 'piano' && who.seat?.piano) { loungeUI.piano(); return; }
   if (stayInGame()) return;
@@ -2945,7 +2954,7 @@ function visit(id, walk = true) {
       face(who, d.x, d.z); ui.dropView(d);
       if (dropFresh(d) && markDropSeen(d)) { chime(); burst(V(d.x, dropY(d), d.z), 40, 1.6); if (d.kind === 'note') hearts(V(d.x, dropY(d), d.z)); }
     };
-    if (walk) { busy = true; goTo(who, d.x, d.z + 0.6, () => { busy = false; open(); }, d.L); } else open();
+    if (walk) { busy = true; goTo(who, d.x, d.z + 0.6, onWay(() => { busy = false; open(); }), d.L); } else open();
     return;
   }
   const d = spotDefs[id]; if (!d) return;
@@ -2956,7 +2965,7 @@ function visit(id, walk = true) {
   if (seats) { seat = d.game ? tableSeat(seats) : freeSeat(seats); if (!seat && d.game) { busy = false; games.show(d.game); return; } if (!seat) { busy = false; toast(sofa ? 'The sofa is full!' : bench ? 'The bench is full! Chat from 💬 instead.' : d.full || 'No free seat here!'); if (bench) ui.openDrawer('chat'); return; } stand = seat.app; }
   if (d.soon) { const p = who.root.position, dx = p.x - d.look[0], dz = p.z - d.look[2], k = 1.75 / (Math.hypot(dx, dz) || 1); stand = [d.look[0] + dx * k, d.look[2] + dz * k]; }
   zoomTo(rpgZoom() * 1.1);
-  const go = (cb) => (walk ? goTo(who, stand[0], stand[1], cb, d.L) : cb());
+  const go = (cb) => (walk ? goTo(who, stand[0], stand[1], onWay(cb), d.L) : cb());
   go(() => {
     face(who, d.look[0], d.look[2]);
     setTimeout(() => {
@@ -3092,8 +3101,9 @@ function tryMove(c, dx, dz) {
 function drivePlayer(dt) {
   const P = me(); if (!P) return;
   P.manual = false;
-  if (!started || busy || dialogOpen() || lift.isOpen() || show || creating) return;
+  if (!started || dialogOpen() || lift.isOpen() || show || creating) return;
   const [ix, iy] = inputVec(); if (!ix && !iy) return;
+  if (busy && !offWalk()) return;
   if (stayInGame()) return;
   if (P.mode === 'sit') standUp(P);
   if (games.isOpen()) games.hide();
@@ -3198,10 +3208,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return; downAt = null;
   if (!started || dialogOpen() || show || creating) return;
   if (placing) { const h = pickFloor(e); if (h) placeAt(h); else toast('Pick a spot on a floor, the garden or the plaza'); return; }
-  if (busy) return;
-  const T = me(); if (!T) return;
+  const T = me(); if (!T || (busy && !T.onArrive?.visit)) return;
   const h = pickAny(e); if (!h) return;
-  const u = h.object.userData;
+  const u = h.object.userData; if (u.char === undefined) offWalk();
   if (u.drop !== undefined) return visit('drop:' + u.drop, true);
   if (u.stocking !== undefined) { ui.openStockings(u.stocking); return; }
   if (u.spot && usable(u.spot)) return visit(u.spot, true);
@@ -3489,6 +3498,7 @@ function connect() {
     if (NET.ws !== ws) return;
     NET.due = 0; NET.on = false; updateHud();
     if (NET.stop) return;
+    if (e.code === 4000 || e.code === 4001) games.hangUp();   // the microphone must not stay on behind the message
     if (e.code === 4000) { NET.stop = true; ui.gate({ message: 'You opened this house in another tab or device. Close this one, or reload to play here.', reload: true }); return; }
     if (e.code === 4001) { NET.stop = true; ui.gate({ message: 'The host removed you from this house.', home: true }); return; }
     if (e.code === 4003) return;
@@ -3543,6 +3553,7 @@ function onNet(m) {
     case 'live': games.onLive(m); break;
     case 'extra': games.onExtra(m); break;
     case 'banter': games.onBanter(m); break;
+    case 'voice': case 'ice': case 'sig': games.onVoice(m); break;
     case 'call': if (started && !show && !creating && !games.playingAt()) games.onCall(m); break;
     case 'called': toast('Everybody who is online has been called 📣'); break;
     case 'tableErr': games.onError(m); break;
@@ -3642,7 +3653,7 @@ function onNet(m) {
   }
 }
 function focusDrop(d) {
-  const P = me(); if (!P || busy || show) return;
+  const P = me(); if (!P || show || (busy && !offWalk())) return;
   ui.closeAll(); visit('drop:' + d.id, true);
 }
 async function checkGate() {
@@ -3819,7 +3830,7 @@ function stepOut(n) {                                       // stand in front of
   const T = f ? towerFocus(P.root.position) : HOME.clone().lerp(V(x, P.root.position.y + 1, z), 0.85); camera.position.add(T.clone().sub(controls.target)); controls.target.copy(T); showChar(P); netTick(clock.elapsedTime + 1);
 }
 async function rideTo(n, kept = false) {                     // kept = you are going back to a game you were in
-  const P = me(); if (!P || !started || show || creating || lift.riding() || (busy && !kept)) return false; if (!kept && stayInGame()) return false;
+  const P = me(); if (!P || !started || show || creating || lift.riding() || (busy && !kept && !offWalk())) return false; if (!kept && stayInGame()) return false;
   if (P.mode === 'sit') standUp(P); P.path = []; P.onArrive = null; loungeUI.close(); if (games.isOpen()) games.hide(); ui.closeAll(); if (dialogOpen()) { cardClose = null; hideCard(); }
   busy = true; let ok = true; const roofLine = C.floors[8].plain ||= C.floors[8].line; C.floors[8].line = newYear.tonight() ? 'Countdown and fireworks at midnight!' : roofLine;
   try {
@@ -4185,7 +4196,7 @@ function drawFrame() {
   if (faces.wait.size) takePortrait();
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;   // up to 0.1 s per frame so slow phones don't run in slow motion
   watchSpeed(t);
-  const phoneUp = innerWidth < 640 && innerHeight > innerWidth, phoneSide = innerHeight < 500 && innerWidth > innerHeight;
+  const phoneUp = innerWidth < 640 && (innerHeight > innerWidth || innerWidth < 560), phoneSide = innerHeight < 500 && innerWidth > innerHeight && !phoneUp;     // under 560 wide it is an upright phone with the keyboard up
   const shiftTo = phoneUp && (creating || ui.drawerOpen() || games.isOpen()) ? 0.27 : loungeUI.playing() ? 0.2 : 0;
   const shiftXTo = phoneSide && (creating || ui.drawerOpen() || games.isOpen() || dialogOpen()) ? 0.22 : !phoneUp && games.isOpen() ? 0.14 : 0;
   const k = Math.min(1, dt * 6);
@@ -4315,6 +4326,11 @@ function drawFrame() {
 }
 document.fonts?.ready.then(() => drawTV(0));
 if (quality) { applyQuality(); if (quality >= 2) snowLite(); }
+// A floor that fades away needs a second set of shaders. Made here, before the door opens, or the picture stands still the first time you walk in
+{
+  const list = [upperFade, roofFade, hallFade].flatMap(f => f.list).filter(m => !m.transparent), flip = (t) => { for (const m of list) { m.transparent = t; m.needsUpdate = true; } };
+  flip(true); renderer.compile(scene, camera); flip(false);
+}
 addEventListener('resize', turned);
 tick();
 window.__house = { get quality() { return quality; }, S, chars, bySlot, spotDefs, visit, playReveal, announceDraw, heightAt, findPath, me, get near() { return near; },

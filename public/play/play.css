@@ -127,12 +127,21 @@ body.kb .p-sketch .p-strip { display: none; } body.kb .p-sketch .p-talk { flex-b
 /* a phone on its side: the game uses the whole width, in two columns */
 @media (max-height: 500px) and (orientation: landscape) {
   #game.tall { left: max(8px, env(safe-area-inset-left)); width: auto; } #game > header .g-time { height: 32px; } #game > header { min-height: 46px; } #game.tall > footer { position: absolute; right: 96px; top: 3px; padding: 4px; border: 0; } #game.tall > footer .small { display: none; } #game.tall > footer button { padding: 7px 13px; font-size: 13px; } #game.tall > header .g-time { margin-right: 124px; }
+  #invite { top: 8px; }
+}
+/* …and that low and narrow: the line to type in and its button stay on the screen, everything above it shrinks or scrolls */
+@media (max-height: 500px) and (max-width: 559px) {
+  .p-side { overflow-y: auto; } .p-side .col { display: contents; } .p-side .p-talk { flex: 0 0 auto !important; height: 58px; } .p-side .p-type { position: sticky; bottom: 0; z-index: 2; background: var(--paper); }
+  .p-sketch .s-wrap { min-height: 56px; }
+  .p-sketch .p-strip { display: none; }
+}
+/* two columns only where there is room for them: an Android keyboard makes an upright phone "landscape" too (390 × 380) */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
   .p-quiz { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto auto; gap: 7px 12px; } .p-quiz .q-top { grid-column: 1; } .p-quiz .q-card { grid-column: 1; grid-row: 2 / 5; } .p-quiz .q-answers { grid-column: 2; grid-row: 1 / 3; } .p-quiz .q-note { grid-column: 2; min-height: 0; } .p-quiz .p-strip { grid-column: 2; --n: 10 !important; } .p-quiz .p-name { display: none; } .q-a { min-height: 56px; }
   .p-sketch { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 7px 14px; } .p-sketch .s-wrap { grid-column: 1; grid-row: 1 / 6; width: calc(100dvh - 72px); min-height: 0; height: 100%; } .p-sketch > :not(.s-wrap) { grid-column: 2; } .p-sketch .p-strip { --n: 10 !important; } .p-sketch .p-name { display: none; }
   .t-others { min-height: 116px; } .p-ttt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; align-content: center; } .p-ttt .t-wrap { grid-column: 1; grid-row: 1 / 5; width: calc(100dvh - 86px); height: calc(100dvh - 86px); min-height: 0; } .p-ttt > :not(.t-wrap) { grid-column: 2; }
   .p-side { flex-direction: row; gap: 14px; } .p-side .col { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 7px; } .p-side .col:last-child { justify-content: flex-end; } .p-side.reading .col:last-child { display: none; } .p-side .p-secret { min-height: 46px; padding: 4px 14px 4px 6px; } .p-side .p-secret .face { width: 36px; height: 36px; }
   .p-role { grid-column: 1 / -1; grid-template-columns: auto 1fr; justify-items: start; text-align: left; padding: 14px 24px; } .p-role > .face { grid-row: 1 / 4; width: 92px; height: 92px; }
-  #invite { top: 8px; }
 }
 @media (hover: hover) { .p-pick:not(.on):not(div):hover { background: #efe8dd; } .q-a:not(:disabled):hover { filter: brightness(1.07); } .t-c.can:hover { background: rgba(255, 255, 255, .34); } }
 

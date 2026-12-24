@@ -27,7 +27,7 @@ const FOOD = {
 const nameOf = (h) => (h.k === 'plate' ? 'plate' : h.s === 3 ? 'burnt' : h.s === 2 ? PART[h.k] : h.s === 1 ? h.k + '+' : h.k);
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, up = innerWidth < innerHeight; let v = null, S = [], plan = null, W = 0, H = 0, people = [], me = null, side = 0, near = null, guess = null, held = [], placed = [], bubbles = [], arrows = [], gate = null, chopAt = 0, dashAt = 0, heard = -1, warned = {}, stars = 0, wordKey = '', wordNow = [null, ''];
+  const { scene, fx, sfx, cam } = st; let up = st.tall, v = null, S = [], plan = null, W = 0, H = 0, people = [], me = null, side = 0, near = null, guess = null, held = [], placed = [], bubbles = [], arrows = [], gate = null, chopAt = 0, dashAt = 0, heard = -1, warned = {}, stars = 0, wordKey = '', wordNow = [null, ''];
   scene.background = new THREE.Color('#1c2a50'); scene.fog = new THREE.Fog('#1c2a50', 26, 60); st.hemi.color.set('#fff3e0'); st.hemi.groundColor.set('#a88a6a'); st.hemi.intensity = 1.05; st.sun.color.set('#ffe7c4'); st.sun.intensity = 2.2; st.sunOff.set(-5, 14, 7); st.shadow(9); st.dress('nocrew rail');
   st.pad([{ id: 'dash', icon: '💨', label: 'Dash', key: 'shift', key2: 'q' }, { id: 'use', icon: '✋', label: 'Take', key: ' ', key2: 'e', big: true }]);
   const X = (c) => (c - (W - 1) / 2) * CELL, Z = (r) => (r - (H - 1) / 2) * CELL, at = (x, z) => [Math.round(x / CELL + (W - 1) / 2), Math.round(z / CELL + (H - 1) / 2)], solid = (c, r) => { const k = plan[r]?.[c]; return k === undefined || (k !== '.' && !(k === 'G' && v.gate)); };
@@ -50,10 +50,12 @@ export default (st, ctx) => {
     const cone = new THREE.ConeGeometry(0.2, 0.34, 4).rotateX(PI), cm = new THREE.MeshBasicMaterial({ color: '#ffe27a', toneMapped: false }); arrows = Array.from({ length: 8 }, () => { const a = new THREE.Mesh(cone, cm); a.visible = false; scene.add(a); return a; });
     for (const s of S) if (s.k === '=') { const l = label('🛎️', { back: '', size: 0.8 }); l.position.set(X(s.c), 1.45, Z(s.r)); scene.add(l); }
     held = v.hold.map(() => ({ key: '', g: null })); placed = S.map(() => ({ key: '', g: null }));
-    const need = (W + 0.6) * CELL; Object.assign(cam, up ? { dist: need / 0.707 + 3.1, pitch: 0.98, wide: 42, fov: 40, ease: 4 } : { dist: H * CELL * 1.62, pitch: 0.98, wide: 42, fov: 40, ease: 4 });
+    lens();
     const spots = []; plan.forEach((l, r) => [...l].forEach((k, c) => { if (k === '.') spots.push([c, r]); })); const mid = plan.findIndex(l => l.includes('G'));
     people = st.crew({ scale: 0.86 }); me = people[ctx.me()] || null; people.forEach((A, i) => { const l = spots.filter(([, r]) => (mid < 0 ? r === 2 || r === H - 3 : i % 2 ? r > mid : r < mid)), [c, r] = l[(mid < 0 ? i * 3 + 1 : (i >> 1) * 3 + 1) % l.length]; A.place(X(c), 0, Z(r), 0); if (v.out[i]) A.show(false); }); look(true);
   }
+  const lens = () => Object.assign(cam, { dist: up ? (W + 0.6) * CELL / 0.707 + 3.1 : H * CELL * 1.62, pitch: 0.98, wide: 42, fov: 40, ease: 4 });
+  st.turn = (t) => { up = t; if (plan) lens(); };
   const look = (now) => cam.look((me ? me.x : 0) * 0.12, 0.2, (me ? me.z : 0) * 0.1 + (up ? 0.9 : 0.1), now);
   function station(b, s) {
     b.at(X(s.c), 0, Z(s.r), 0, () => {

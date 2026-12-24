@@ -1,0 +1,30 @@
+/* The voice call of a game (voice.js): the button, the little card, and the green ring around whoever is talking. */
+.vc-open { --call: #1f8a4c; --stop: #c43a3a; position: relative; gap: 7px; } .vc-mic { display: grid; } .vc-mic svg { display: block; width: 22px; height: 22px; } .vc-slash { display: none; } .vc-open[data-s="muted"] .vc-slash { display: block; }
+.vc-open .vc-label { font-weight: 500; white-space: nowrap; }
+.vc-panel { margin-right: auto; padding: 9px 15px 9px 11px; background: #f1ece5; color: var(--ink); box-shadow: none; font-size: 14px; }
+.vc-stage { flex: none; pointer-events: auto; width: 46px; height: 46px; padding: 0; background: rgba(24, 22, 44, .62); color: #fff; box-shadow: none; } .vc-stage .vc-label { display: none; }
+.vc-float { position: fixed; z-index: 4; left: 50%; bottom: calc(max(22px, env(safe-area-inset-bottom)) + 54px); transform: translateX(-50%); } .vc-float:hover, .vc-float:active { transform: translateX(-50%); }
+.vc-open[data-s="ring"] { background: var(--call); color: #fff; animation: vcRing 1.6s ease-out infinite; } .vc-open[data-s="live"] { background: var(--call); color: #fff; } .vc-open[data-s="muted"] { background: var(--stop); color: #fff; } .vc-open[data-s="busy"] { opacity: .7; }
+.vc-open .badge { background: #fff; color: #17663a; box-shadow: 0 0 0 2px var(--call); } .vc-open[data-s="muted"] .badge { color: #8d2323; box-shadow: 0 0 0 2px var(--stop); }
+@keyframes vcRing { 0% { box-shadow: 0 0 0 0 rgba(47, 180, 100, .75); } 80%, 100% { box-shadow: 0 0 0 14px rgba(47, 180, 100, 0); } }
+
+.face.talking { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #2fc46c, 0 0 14px 5px rgba(47, 196, 108, .6) !important; }
+
+#voice { position: fixed; z-index: 7; right: 24px; bottom: 84px; width: min(340px, calc(100vw - 24px)); padding: 15px 16px 14px; display: grid; gap: 11px; background: var(--paper); color: var(--ink); border-radius: 22px; box-shadow: 0 0 0 2.5px #1f8a4c, var(--shadow); outline: none; transition: transform .2s cubic-bezier(.2, .9, .3, 1.15), opacity .16s, visibility .2s; }
+#voice.hidden { visibility: hidden; opacity: 0; transform: translateY(12px) scale(.97); } body.in-stage #voice { bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 56px); right: max(10px, env(safe-area-inset-right)); }
+#voice h3 { margin: 0; font-size: 18px; font-weight: 600; } #voice p { margin: 0; font-size: 14.5px; line-height: 1.35; } #voice p.small { font-size: 13px; color: var(--muted); }
+.vc-people { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 8px; padding: 5px 0 1px; } .vc-people span { width: 58px; display: grid; justify-items: center; gap: 4px; text-align: center; } .vc-people .face { width: 42px; height: 42px; } .vc-people b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; } .vc-people small { font-size: 11.5px; line-height: 1.15; color: var(--muted); }
+#voice.slim { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 7px 6px 16px; border-radius: 26px; } #voice.slim b { font-size: 15px; font-weight: 600; } #voice.slim button { min-height: 38px; padding: 6px 15px; }
+#voice .row { display: flex; justify-content: flex-end; gap: 8px; } #voice .row button { min-height: 44px; }
+
+@media (max-width: 640px) {
+  #voice { left: 12px; right: 12px; width: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + 72px); } body.in-stage #voice { left: 10px; }
+  #stage .st-top { gap: 7px; } #stage .st-top :is(.st-more, .bt-open, .vc-stage) { width: 42px; height: 42px; } #stage .st-top .st-time { min-width: 60px; padding: 0 10px; height: 42px; font-size: 21px; }
+}
+/* a phone on its side: a full-screen game has its foot up in the head, so there it is only the microphone */
+@media (max-height: 500px) and (orientation: landscape) and (min-width: 560px) {
+  #voice { bottom: 66px; right: max(16px, env(safe-area-inset-right)); padding: 12px 14px; gap: 8px; } body:has(#game.tall:not(.hidden)):not(.in-stage) #voice { bottom: auto; top: 56px; }
+  body:has(#game.tall:not(.hidden)):not(.in-stage) #voice.slim { top: max(6px, env(safe-area-inset-top)); right: auto; left: max(12px, env(safe-area-inset-left)); width: auto; max-width: calc(100vw - 414px); padding: 3px 4px 3px 13px; } body:has(#game.tall:not(.hidden)):not(.in-stage) #voice.slim button { min-height: 34px; }
+  #game.tall > footer .vc-panel { width: 36px; height: 34px; padding: 0; } #game.tall > footer .vc-panel .vc-label { display: none; } #game.tall:has(footer .vc-panel) > header .g-time { margin-right: 168px; } body:has(#game.tall .vc-panel):not(.in-stage) #banterPops { max-width: min(400px, calc(100vw - 414px)) !important; }
+}
+@media (prefers-reduced-motion: reduce) { .vc-open[data-s="ring"] { animation: none; } #voice { transition: none; } }

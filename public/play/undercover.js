@@ -7,7 +7,7 @@ export const result = (g, ctx) => {
 };
 export default (ctx) => {
   const secret = box('p-hide'), top = box('p-head'), role = box('p-hide'), grid = choose(ctx, ctx.count(), (i) => { if (v.phase === 'vote') ctx.act({ k: 'vote', v: v.myVote === i ? -1 : i }); }), acts = box('p-actions'), chat = talk(ctx, { empty: 'All the clues are shown at the same moment. Then you can talk about them here.' });
-  const line = typeLine(ctx, { hint: 'Your clue', max: 40, onsend: (t) => { ctx.act(v.phase === 'clue' ? { k: 'clue', t } : { k: 'say', t }); } });
+  const line = typeLine(ctx, { hint: 'Your clue', max: 40, onsend: (t) => ctx.act(v.phase === 'clue' ? { k: 'clue', t } : { k: 'say', t }) });
   const root = el('div', { class: 'p-root p-side' }, el('div', { class: 'col' }, secret.node, top.node, role.node, grid.node), el('div', { class: 'col' }, acts.node, chat.node, line.node)); let v = null, phase = '', open = true, said = 0, first = true;
   function draw() {
     const me = v.me, out = me !== undefined && v.dead[me], plays = me !== undefined && !out, read = v.phase === 'read', clue = v.phase === 'clue', vote = v.phase === 'vote', show = v.phase === 'show', alive = v.dead.map((d, i) => !d && !v.out[i]), wait = alive.filter((a, i) => a && !(clue ? v.wrote[i] : v.voted[i])).length;

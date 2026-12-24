@@ -39,9 +39,10 @@ function scarf(line, [a, b]) {                                                  
 }
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, me = ctx.me(), up = innerWidth < innerHeight, FAR = up ? 20.8 : 22; st.walks = false;
+  const { scene, fx, sfx, cam } = st, me = ctx.me(); let up = st.tall, FAR = up ? 20.8 : 22, AIM = up ? 1.7 : 2; st.walks = false;
+  st.turn = (t) => { up = t; FAR = t ? 20.8 : 22; AIM = t ? 1.7 : 2; };
   scene.background = new THREE.Color('#1b2458'); scene.fog = new THREE.Fog('#1b2458', 34, 78); st.hemi.color.set('#cdd8ff'); st.hemi.groundColor.set('#6f78b8'); st.hemi.intensity = 0.95; st.sun.color.set('#ffe3b8'); st.sun.intensity = 2.1; st.shadow(11);
-  const AIM = up ? 1.7 : 2; Object.assign(cam, { dist: FAR, pitch: up ? 1.12 : 0.94, wide: 42, fov: 40, ease: 3.2 }); cam.look(0, 0, AIM, true); st.px = 0.04;
+  Object.assign(cam, { dist: FAR, pitch: up ? 1.12 : 0.94, wide: 42, fov: 40, ease: 3.2 }); cam.look(0, 0, AIM, true); st.px = 0.04;
   st.pad([{ id: 'roll', icon: '🎲', label: 'Roll', key: ' ', key2: 'enter', big: true }], true); st.button('roll', { hidden: true });
 
   // ───────── the roof, the quilt and the town below ─────────

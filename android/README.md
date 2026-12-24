@@ -11,6 +11,7 @@ The WebView can't do three things by itself, so the app does them natively:
 |---|---|
 | Sign in with Google | Google blocks its web button inside apps. The app serves `assets/gsi-shim.js` in place of `accounts.google.com/gsi/client`: same `initialize`/`renderButton` API, but the button runs Android's Credential Manager and gives the page a real Google ID token for the web client ID. `/auth/google` checks it as before. |
 | Share / copy invite link | `assets/bridge.js` (runs only on the site's origin) routes `navigator.share` to Android's share sheet and `navigator.clipboard.writeText` to the clipboard. |
+| Voice call in a game | The page asks for the microphone, the app asks Android (`onPermissionRequest`). Only for the site itself, and only from version 2.3 on. |
 | Other links (WhatsApp, …) | Open in their own apps. |
 
 - Server address: `siteHost` in `app/build.gradle.kts`.

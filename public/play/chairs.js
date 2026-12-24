@@ -21,9 +21,9 @@ function band(sound) {
 }
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, up = innerWidth < innerHeight, music = band(ctx.sound); let v = null, round = 0, phase = '', chairs = [], ring = null, rope = [], ropeK = 0, R = { c: 1, r: 2, o: 4 }, turn = 0, asked = 0, stopAt = 0, heard = -1, wasSat = new Set();
+  const { scene, fx, sfx, cam } = st, music = band(ctx.sound); let v = null, round = 0, phase = '', chairs = [], ring = null, rope = [], ropeK = 0, R = { c: 1, r: 2, o: 4 }, turn = 0, asked = 0, stopAt = 0, heard = -1, wasSat = new Set();
   scene.background = new THREE.Color('#5a2433'); scene.fog = new THREE.Fog('#5a2433', 24, 50); st.hemi.color.set('#fff0dc'); st.hemi.groundColor.set('#b06a4a'); st.hemi.intensity = 1; st.sun.intensity = 2.2; st.sunOff.set(5, 14, 6); st.shadow(9);
-  const D = (w) => (up ? (w + 0.7) / 0.707 + 2.4 : w * 1.12 + 2); Object.assign(cam, { dist: 17, pitch: 0.98, wide: 42, fov: 40, ease: 4 }); st.px = 0.03; cam.look(0, 0, 0.4, true);
+  let up = st.tall; st.turn = (t) => { up = t; }; const D = (w) => (up ? (w + 0.7) / 0.707 + 2.4 : w * 1.12 + 2); Object.assign(cam, { dist: 17, pitch: 0.98, wide: 42, fov: 40, ease: 4 }); st.px = 0.03; cam.look(0, 0, 0.4, true);
   st.pad([{ id: 'push', icon: '✋', label: 'Shove', key: ' ', key2: 'e', big: true }]);
   const people = st.crew(), me = people[ctx.me()] || null, shove = shoving(st, { people, me, power: 7.5, up: 2.6, cool: 1.4, may: () => !!me && v && v.up[me.i] && !me.sit && v.phase !== 'show' });
 

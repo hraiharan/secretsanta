@@ -20,10 +20,10 @@ function oneMesh(root) {
 }
 
 export default (st, ctx) => {
-  const { scene, fx, sfx, cam } = st, tall = innerWidth < innerHeight, people = st.crew(), me = people[ctx.me()] || null, bodies = people.map(A => oneMesh(A.c.root)), host = document.querySelector('#stage'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const { scene, fx, sfx, cam } = st, people = st.crew(), me = people[ctx.me()] || null, bodies = people.map(A => oneMesh(A.c.root)), host = document.querySelector('#stage'), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   let v = null, Y = null, walls = null, heard = 0, mine = { k: null, s: 0 }, lock = 0, asked = 0, avoid = null, safe = 0, shown = 0, pop = 0, hm = 0, end = null, warned = {}, sunK = 0, rolled = 0, watch = 0, shooT = 0, hint = '';
   const COLD = new THREE.Color('#b5cff3'), WARM = new THREE.Color('#ffd9a8'), sky = COLD.clone(); scene.background = sky; scene.fog = new THREE.Fog(sky, 28, 62); st.hemi.color.set('#e4eeff'); st.hemi.groundColor.set('#8ba9d8'); st.hemi.intensity = 1.05; st.sun.color.set('#ffeccb'); st.sun.intensity = 2.5; st.sunOff.set(-8, 14, 7); st.shadow(12.5);
-  Object.assign(cam, { dist: tall ? 17 : 17.5, pitch: tall ? 0.92 : 0.86, wide: 40, fov: 40, ease: 6 }); const DIST = cam.dist, PITCH = cam.pitch; st.pad([{ id: 'grab', icon: '⚪', label: 'Roll', key: ' ', key2: 'e', big: true }]);
+  let tall, PITCH; (st.turn = (t) => { tall = t; PITCH = t ? 0.92 : 0.86; if (!st.ended) Object.assign(cam, { dist: t ? 17 : 17.5, pitch: PITCH, wide: 40, fov: 40, ease: 6 }); })(st.tall); st.pad([{ id: 'grab', icon: '⚪', label: 'Roll', key: ' ', key2: 'e', big: true }]);
   const glare = el('div', { class: 'rs-sun', 'aria-hidden': 'true' }), marks = Array.from({ length: 5 }, () => el('div', { class: 'rs-mark', 'aria-hidden': 'true' }, el('i'), el('b'))); host.prepend(glare); marks.forEach(m => host.append(m)); let photo = null;
 
   // ───────── things made once and used again ─────────

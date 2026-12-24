@@ -10,12 +10,15 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -32,6 +35,8 @@ import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
@@ -92,6 +97,21 @@ public class MainActivity extends ComponentActivity {
     private int browserId;
     private JavaScriptReplyProxy browserReply;
     private boolean browserOpen;
+    private boolean browserCovered;     // the browser tab has really hidden us: only then does coming back mean "closed it"
+
+    private long lastBack;
+    private String crashedUrl;          // the page to open again after the WebView's renderer died
+    private PermissionRequest micAsked; // the page wants the microphone, and Android is asking the player about it
+    private final ActivityResultLauncher<String> askMic = registerForActivityResult(new ActivityResultContracts.RequestPermission(), ok -> {
+        PermissionRequest req = micAsked;
+        micAsked = null;
+        if (req != null) answerMic(req, ok);
+    });
+
+    private static void answerMic(PermissionRequest req, boolean ok) {
+        if (ok) req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else req.deny();
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -134,6 +154,8 @@ public class MainActivity extends ComponentActivity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100);                            // a large system font would push the game's buttons off the screen
+        s.setSupportZoom(false);                       // the game has its own pinch; a zoomed page would not zoom back
         s.setSupportMultipleWindows(false);            // window.open(...) → same view → shouldOverrideUrlLoading
         s.setUserAgentString(s.getUserAgentString() + " SecretSantaHouseApp/" + BuildConfig.VERSION_NAME);
         CookieManager.getInstance().setAcceptCookie(true);
@@ -150,8 +172,39 @@ public class MainActivity extends ComponentActivity {
             WebViewCompat.addDocumentStartJavaScript(web, readAsset("bridge.js"), origins);
         }
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // The voice call of a game: only for our own site, only the microphone, and only if the player allows it.
+            @Override
+            public void onPermissionRequest(PermissionRequest req) {
+                Uri from = req.getOrigin();
+                boolean ours = "https".equals(from.getScheme()) && HOST.equalsIgnoreCase(from.getHost())
+                        && java.util.Arrays.asList(req.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                if (!ours || micAsked != null) { req.deny(); return; }
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    answerMic(req, true);
+                    return;
+                }
+                micAsked = req;
+                askMic.launch(android.Manifest.permission.RECORD_AUDIO);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest req) {
+                if (req == micAsked) micAsked = null;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
+            // Android killed or crashed the page's renderer (usually low memory). Unhandled, the whole app dies with it.
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                crashedUrl = view.getUrl();
+                ((ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                web = null;
+                recreate();
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
@@ -199,11 +252,22 @@ public class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (web == null) return;
+                // one stray back swipe must not throw a player out of the house in the middle of a game
+                String at = web.getUrl();
+                if (offline.getVisibility() != View.VISIBLE && at != null && at.startsWith(ORIGIN + "/h/")
+                        && SystemClock.elapsedRealtime() - lastBack > 2500) {
+                    lastBack = SystemClock.elapsedRealtime();
+                    Toast.makeText(MainActivity.this, "Press back again to leave", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 if (offline.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
                 else finish();
             }
         });
 
+        String again = state == null ? null : state.getString("crashedUrl");
+        if (again != null) { web.loadUrl(again); return; }
         if (state != null) web.restoreState(state);
         if (state == null || web.getUrl() == null) web.loadUrl(startUrl(getIntent()));
     }
@@ -214,22 +278,28 @@ public class MainActivity extends ComponentActivity {
         Uri d = intent.getData();
         if (d == null) return;
         if ("secretsantahouse".equals(d.getScheme()) && "signin".equals(d.getHost())) { onBrowserSignIn(intent); return; }
-        web.loadUrl(startUrl(intent));
+        // tapping the invite of the house you are already in must not reload it (that would drop you out of a game)
+        String url = startUrl(intent), now = web.getUrl();
+        if (now != null && offline.getVisibility() != View.VISIBLE && Uri.parse(url).getPath().startsWith("/h/")
+                && Uri.parse(url).getPath().equals(Uri.parse(now).getPath())) return;
+        web.loadUrl(url);
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (web != null) web.saveState(out);
+        else out.putString("crashedUrl", crashedUrl);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
+        if (web != null) web.onResume();
         hideSystemBars();
         // Back from the browser tab without a token (closed it): let the page's button work again.
-        if (browserOpen) {
+        // (not the resume that can follow Google's own sheet closing, before the tab is even up)
+        if (browserOpen && browserCovered) {
             browserOpen = false;
             if (browserReply != null) {
                 JavaScriptReplyProxy r = browserReply;
@@ -243,14 +313,20 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onPause() {
-        web.onPause();
+        if (web != null) web.onPause();
         CookieManager.getInstance().flush();
         super.onPause();
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        if (browserOpen) browserCovered = true;
+    }
+
+    @Override
     protected void onDestroy() {
-        web.destroy();
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 
@@ -341,6 +417,7 @@ public class MainActivity extends ComponentActivity {
         if (chrome != null) tab.intent.setPackage(chrome);
         try {
             browserOpen = true;
+            browserCovered = false;
             tab.launchUrl(this, Uri.parse(ORIGIN + "/app-login?state=" + browserState));
         } catch (ActivityNotFoundException ex) {
             browserOpen = false;

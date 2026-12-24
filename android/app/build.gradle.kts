@@ -19,8 +19,8 @@ android {
         applicationId = "com.secretsantahouse.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.2"
+        versionCode = 6
+        versionName = "2.3"
         manifestPlaceholders["siteHost"] = siteHost
         buildConfigField("String", "SITE_HOST", "\"$siteHost\"")
     }
