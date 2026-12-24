@@ -2,8 +2,8 @@
 // A corner has a log bench for two and a sign with your name. With coins from the games you make it your own: a rug, fairy lights,
 // a little tree, each in four colours. Everything is melted into a few big meshes, which are made again when somebody changes something.
 import * as THREE from 'three';
-import { batch, GLOW } from './kit3d.js?v=24';
-import { SHOP } from './shared/shop.js?v=24';
+import { batch, GLOW } from './kit3d.js?v=25';
+import { SHOP } from './shared/shop.js?v=25';
 
 const S2 = Math.SQRT1_2, FX = -1, FZ = 16;                                 // counted from the fountain: u = to the right on the screen, v = towards you
 const at = (u, v) => [FX + (u + v) * S2, FZ + (v - u) * S2];

@@ -1,7 +1,7 @@
 // The lift. Its panel is a cutaway of the whole tower: every floor is a room you can press, with the friends who are up there
 // and how many people are waiting at which game. Then the doors close, the needle swings round, and they open on the new floor.
 // (house.js decides what happens behind the closed doors.)
-import { el } from './ui.js?v=24';
+import { el } from './ui.js?v=25';
 
 const flake = () => {                                          // one big brass snowflake across both doors; each door shows its half
   const arm = 'M0 0V-92M0 -30L-17 -47M0 -30L17 -47M0 -54L-21 -75M0 -54L21 -75M0 -78L-9 -87M0 -78L9 -87', NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');

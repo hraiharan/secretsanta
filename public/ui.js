@@ -279,6 +279,13 @@ export function createUI(app) {
   let shownPeople = 0;                                      // how many people the open panel was built for
   let picking = false; const picked = new Set();              // the host is choosing people to delete (slots)
   function openHouse() { picking = false; picked.clear(); openModal('house', buildHouse); }
+  // "Last seen 5 min ago", for people who are offline (only if the host has switched it on: otherwise the server sends no times)
+  function seenText(ts) {
+    const now = app.now(), min = Math.floor((now - ts) / 60000), d = new Date(ts), day = (t) => new Date(t).setHours(0, 0, 0, 0), days = Math.round((day(now) - day(ts)) / 864e5);
+    const date = () => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+    return `Last seen ${min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${days < 1 ? 'today' : days === 1 ? 'yesterday' : date()} at ${timeOf(ts)}`}`;
+  }
+  setInterval(() => { for (const e of document.querySelectorAll('#peopleBox [data-seen]')) e.textContent = seenText(+e.dataset.seen); }, 20000);
   // the list of people: who is online, and one delete button for the host
   function buildPeople() {
     const me = S.me, all = [...S.members.values()].sort((a, b) => a.slot - b.slot), here = (m) => m.online || m.slot === me.slot;
@@ -291,7 +298,7 @@ export function createUI(app) {
       const box = can ? el('input', { type: 'checkbox', checked: picked.has(m.slot), onchange: (e) => { if (e.target.checked) picked.add(m.slot); else picked.delete(m.slot); count(); } }) : null;
       return el('li', { class: on ? 'on' : '' }, el(can ? 'label' : 'div', { class: 'person' }, box, dot(m),
         el('span', { class: 'who' }, el('span', { class: 'nm', text: m.name + (m.slot === me.slot ? ' (you)' : '') }),
-          el('span', { class: 'presence', text: on ? 'Online' : 'Offline' })),
+          el('span', { class: 'presence', 'data-seen': !on && m.seen ? m.seen : null, text: on ? 'Online' : m.seen ? seenText(m.seen) : 'Offline' })),
         m.admin ? el('span', { class: 'tag', text: 'host' }) : null,
         m.wish ? el('span', { class: 'tag soft', title: 'has a wishlist', text: '🧦' }) : null,
         m.stars ? el('span', { class: 'tag soft', text: `⭐${m.stars}` }) : null,
@@ -365,7 +372,9 @@ export function createUI(app) {
       box2.append(el('form', { class: 'settings', onsubmit: (e) => { e.preventDefault(); app.send({ t: 'settings', s: { title: ti.value, budget: bu.value, exchangeAt: ex.value, revealAt: rv.value, tz: new Date().getTimezoneOffset() } }); app.toast('Saved'); } },
         el('label', {}, el('span', { text: 'House name' }), ti), el('label', {}, el('span', { text: 'Gift budget' }), bu),
         el('label', {}, el('span', { text: 'Gift exchange day' }), ex), el('label', {}, el('span', { text: 'Automatic reveal (optional)' }), rv),
-        el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })));
+        el('button', { type: 'submit', class: 'ghost', text: 'Save changes' })),
+        el('label', { class: 'switch' }, el('span', {}, el('b', { text: 'Show “last seen”' }), el('span', { class: 'small', text: 'Everyone sees when people who are offline were last here.' })),
+          el('input', { id: 'seenOn', type: 'checkbox', role: 'switch', checked: !!r.lastSeen, onchange: (e) => { const q = e.target; app.send({ t: 'lastSeen', on: q.checked }); setTimeout(() => { q.checked = !!S.room.lastSeen; }, 2500); } })));       // no connection? Then it goes back to what is true
       out.push(box2);
     }
     out.push(el('div', { class: 'row me' },
@@ -498,7 +507,7 @@ export function createUI(app) {
 
   // someone coming online or going only redraws the list, so the host's half-typed settings stay
   function renderMembers() {
-    if (modalKind === 'house') { if (shownPeople === S.members.size) refreshPeople(); else refreshModal('house'); }
+    if (modalKind === 'house') { if (shownPeople === S.members.size) { refreshPeople(); const q = $('#seenOn'); if (q) q.checked = !!S.room.lastSeen; } else refreshModal('house'); }
     if (modalKind === 'stockings') refreshModal('stockings');
   }
   function renderRoom() { refreshModal('house'); refreshModal('pins'); if (tab === 'mail') renderMail(); badges(); }

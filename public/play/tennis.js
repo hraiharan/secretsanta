@@ -1,7 +1,7 @@
 // Table Tennis on the phone: a table on a frozen pond, seen from behind your own end. The bat follows the thumb, a swipe up hits the ball. The flight comes from public/shared/tennis.js,
 // so no positions of the ball are ever sent. If the line is slow, the ball waits at the far end for a moment; a ball that comes to you always takes its full time.
-import { THREE, batch, mat, clamp, lerp } from '../stage.js?v=24';
-import { el } from './kit.js?v=24';
+import { THREE, batch, mat, clamp, lerp } from '../stage.js?v=25';
+import { el } from './kit.js?v=25';
 import { at, legOf, serve, answer, contact, timing, hand, W, L, TOP, NET, RB, PLANE, EARLY, LATE, REACH, RUN } from '../shared/tennis.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

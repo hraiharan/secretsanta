@@ -2,10 +2,10 @@
 // and the tower on its left. Its ground floor is the common room (lounge.js), where the lift is.
 // Built in code like the house. house.js passes in its helpers and walk-map functions and calls update() every frame.
 import * as THREE from 'three';
-import { liftPortal } from './kit3d.js?v=24';
-import { buildLounge } from './lounge.js?v=24';
-import { buildAnnex, buildShell } from './annex.js?v=24';
-import { buildStatue, STATUE } from './statue.js?v=24';
+import { liftPortal } from './kit3d.js?v=25';
+import { buildLounge } from './lounge.js?v=25';
+import { buildAnnex, buildShell } from './annex.js?v=25';
+import { buildStatue, STATUE } from './statue.js?v=25';
 
 export const FC = { x: -1, z: 16 };                                    // fountain + plaza centre
 export const PLAZA_R = 5.6;

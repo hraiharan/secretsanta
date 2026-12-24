@@ -1,8 +1,8 @@
 // Wacky Race on the phone: three tracks from the village into the night. You run in "track places": s = how far along, u = how far from the
 // middle. The road winds by itself, so pushing up always means forwards. Every phone moves its own runner and says when they are home.
-import { THREE, batch, label, dispose, mat, clamp, lerp } from '../stage.js?v=24';
-import { snowballs, aim } from './action.js?v=24';
-import { el, signed } from './kit.js?v=24';
+import { THREE, batch, label, dispose, mat, clamp, lerp } from '../stage.js?v=25';
+import { snowballs, aim } from './action.js?v=25';
+import { el, signed } from './kit.js?v=25';
 import { HALF, track, bend, hill, partAt, floeAt, groundAt, ballAt, hammerAt, spinAt, doorU } from '../shared/wacky.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

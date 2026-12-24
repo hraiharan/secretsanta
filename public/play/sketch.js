@@ -1,5 +1,5 @@
 // Draw & Guess on the phone. The page is 1000 × 1000 units on every screen; the artist's lines travel as small batches of points.
-import { el, box, part, people, talk, typeLine, signed } from './kit.js?v=24';
+import { el, box, part, people, talk, typeLine, signed } from './kit.js?v=25';
 const INKS = ['#23243a', '#d63a3a', '#ef8128', '#f3c52c', '#2f8a4e', '#8fce5c', '#8b5a3c', '#48a9de', '#2b50b4', '#8d51c4', '#f089ac', '#ffffff'], NAMES = ['black', 'red', 'orange', 'yellow', 'green', 'light green', 'brown', 'light blue', 'blue', 'purple', 'pink', 'eraser'];
 const PENS = [7, 17, 42], FULL = 8600;
 

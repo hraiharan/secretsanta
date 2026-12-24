@@ -1,5 +1,5 @@
 // Quiz Royale on the phone: the question, four answers, and everybody's score. The phone itself plays the tunes for "guess the song".
-import { el, box, people, signed } from './kit.js?v=24';
+import { el, box, people, signed } from './kit.js?v=25';
 const KIND = { general: 'General knowledge', films: 'Films & music', songs: 'Guess the song', logos: 'Guess the logo', christmas: 'Christmas' };
 const ANSWER = [['●', '#c43a3a'], ['▲', '#23784a'], ['★', '#a86c00'], ['❄', '#2574a6']], CHEER = ['Right!', 'Yes!', 'Spot on!', 'Correct!'];
 

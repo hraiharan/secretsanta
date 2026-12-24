@@ -130,6 +130,12 @@ export default {
         return json({ room: card, user: publicUser(session), canEnter, googleClientId: env.GOOGLE_CLIENT_ID || '', devLogin: env.DEV_LOGIN === '1', max: MAX_MEMBERS });
       }
 
+      if (rm && req.method === 'DELETE') {                                    // only its host can; the house checks that itself
+        if (!isHost(session)) return fail('Please sign in again.', 401);
+        const r = await house(env, rm[1]).destroy(session.sub);
+        return r.error ? fail(r.error, r.status) : json({ ok: true });
+      }
+
       // ───────── live connection ─────────
       const wm = /^\/ws\/([a-z0-9]{6,12})$/.exec(path);
       if (wm) {

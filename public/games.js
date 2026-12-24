@@ -1,7 +1,8 @@
 // The game panel: who is at the table, your cards, whose turn it is, and the buttons.
 // The rules live on the server (src/games/). This file only shows what the server sent and sends back what you pressed.
-import { el } from './ui.js?v=24';
-import { fill, part, listed, rank } from './play/kit.js?v=24';
+import { el } from './ui.js?v=25';
+import { fill, part, listed, rank } from './play/kit.js?v=25';
+import { createBanter } from './banter.js?v=25';
 
 // ───────── shared looks: card colours, pictures and the race board (tabletop.js draws the same things in 3D) ─────────
 export const SUIT = { r: { c: '#cf3b3b', name: 'red', mark: '●' }, g: { c: '#2c8a50', name: 'green', mark: '▲' }, y: { c: '#b97a08', name: 'gold', mark: '★' }, b: { c: '#2f86b8', name: 'ice blue', mark: '❄' }, w: { c: '#2b2c44', name: 'wild', mark: '✦' } };
@@ -49,6 +50,9 @@ export function createGames(app) {
   const clocks = []; let ahead = 0; const now = () => Date.now() + ahead;
   function setClock(t) { if (!t) return; clocks.push(t - Date.now()); if (clocks.length > 16) clocks.shift(); ahead = Math.max(...clocks); }
 
+  // the silly talk of the people in one round (banter.js)
+  const banter = createBanter({ send: app.send, face: app.face, name: app.nameOf, my, info, ids: Object.keys(info), pub: (id) => tables[id].pub, staged: () => staged(), pop: app.pop, say: app.say });
+
   // ───────── messages from the server ─────────
   function setTable(id, pub, mine, first = false) {
     const t = tables[id] || (tables[id] = { heard: 0, round: -1, pub: empty() }), before = t.pub, wasMine = before.phase === 'playing' && t.mine && before.g?.turn === t.mine.me;
@@ -60,7 +64,7 @@ export function createGames(app) {
     if (pub.g) { for (const e of pub.g.log) if (e.n > t.heard) hear(id, pub, e); t.heard = pub.g.n; }
     if (!first && before.phase === 'playing' && pub.phase === 'over') finished(id, pub);
     if (!first && before.phase !== 'playing' && pub.phase === 'playing' && pub.players.includes(my())) app.begins();   // my round starts: the chat makes room
-    app.changed(id, pub);
+    app.changed(id, pub); banter.sync();
     if (!VIEW[id]) run(id, !first && before.phase !== 'playing' && pub.phase === 'playing');
     return wasMine;
   }
@@ -81,21 +85,21 @@ export function createGames(app) {
   function tune(id) { if (playingAt() === id) { show(id); return; } endPlay(); want = id; tv = null; app.send({ t: 'watch', id }); show(id); }
   function untune() { if (!want) return; const id = want; want = tv = null; app.send({ t: 'watch' }); if (play?.id === id) endPlay(); }
   function closeTV(list) { untune(); hide(); if (list) app.television(); }
-  function after(id) { if (open && shown === id) render(); syncChip(); }
+  function after(id) { banter.sync(); if (open && shown === id) render(); syncChip(); }
   function onWelcome(list) {
     const here = new Set((list || []).map(x => x.id)); for (const id in tables) if (!here.has(id) && tables[id].pub.round + tables[id].pub.seats.length) setTable(id, empty(), null, true);
     if (want) app.send({ t: 'watch', id: want });          // the line was gone for a moment: ask for my channel again
-    for (const x of list || []) { setTable(x.id, x.pub, x.mine, true); tables[x.id].turnWas = !!x.mine && x.mine.turn === x.mine.me; if (x.x) onExtra(x); } if (open) render(); syncChip();
+    for (const x of list || []) { setTable(x.id, x.pub, x.mine, true); tables[x.id].turnWas = !!x.mine && x.mine.turn === x.mine.me; if (x.x) onExtra(x); if (x.talk) banter.load(x.id, x.talk); } if (open) render(); syncChip();
   }
   function onError(m) { sentAt = 0; if (play?.api?.refused?.(m.text)) return; app.toast(m.text); if (open) render(); }
 
   // ───────── games with a file of their own ─────────
   // a game can bring a stylesheet of its own: play/<id>.css, with "export const css = true" in its file
-  const styles = (id) => new Promise((ok) => { const l = el('link', { rel: 'stylesheet', href: `/play/${id}.css?v=24` }); l.onload = l.onerror = ok; document.head.append(l); });
+  const styles = (id) => new Promise((ok) => { const l = el('link', { rel: 'stylesheet', href: `/play/${id}.css?v=25` }); l.onload = l.onerror = ok; document.head.append(l); });
   const mods = {}; let play = null, early = [];             // play = the round this phone is showing: { id, round, M, api }. early = fast messages that came in before the file was there
   function need(id) {
     if (mods[id]?.default) return mods[id]; if (VIEW[id] || info[id].soon) return null;
-    if (!mods[id]) mods[id] = import(`./play/${id}.js?v=24`).then(async (m) => { await Promise.all([m.stage && app.stage.load(), m.css && styles(id)]); mods[id] = m; run(id, false); after(id); }).catch((e) => { console.error(e); delete mods[id]; app.toast('That game did not load. Check your internet and open it again.'); });
+    if (!mods[id]) mods[id] = import(`./play/${id}.js?v=25`).then(async (m) => { await Promise.all([m.stage && app.stage.load(), m.css && styles(id)]); mods[id] = m; run(id, false); after(id); }).catch((e) => { console.error(e); delete mods[id]; app.toast('That game did not load. Check your internet and open it again.'); });
     return null;
   }
   const staged = () => !!(play?.M.stage && play.api.shown());
@@ -171,7 +175,7 @@ export function createGames(app) {
     if (play?.id === id && play.M.stage && (tables[id].mine || tv === id)) { play.api.show(); return; }                 // an action game fills the whole screen
     if (shown !== id) { picked.clear(); wild = null; rules = false; sure = ''; } shown = id; open = true; panel.classList.remove('hidden'); need(id); app.onOpen(true); render(); syncChip();
   }
-  function hide() { if (!open) return; open = false; panel.classList.add('hidden'); app.onOpen(false); syncChip(); document.activeElement?.blur?.(); }
+  function hide() { if (!open) return; open = false; banter.close(); panel.classList.add('hidden'); app.onOpen(false); syncChip(); document.activeElement?.blur?.(); }
   function sitDown(id) { shown = id; app.send({ t: 'table', id, op: 'sit' }); show(id); }
   function getUp() { untune(); const id = seatedAt(); if (id) app.send({ t: 'table', id, op: 'leave' }); endPlay(); hide(); }     // called when your character stands up
   function syncChip() {
@@ -187,7 +191,7 @@ export function createGames(app) {
     const t = tables[shown]; if (!t) return; const p = t.pub, I = info[shown], old = !!VIEW[shown], hand = body.querySelector('.hand'), keep = hand ? hand.scrollTop : 0, f = floorOf(shown);
     const focus = document.activeElement?.closest?.('#game') ? document.activeElement.dataset.f : null, playing = p.phase === 'playing', mine = playing ? t.mine : null, own = playing && !old;
     panel.style.setProperty('--fc', f.color); panel.style.setProperty('--fi', f.ink); panel.classList.toggle('tall', own && !need(shown)?.stage); panel.dataset.game = shown;
-    head([shown, rules, playing, own], () => [el('div', {}, el('span', { class: 'kicker', text: f.name }), el('h2', { text: own ? title(shown) : I.name })), own ? el('time', { class: 'g-time' }) : null,
+    head([shown, rules, playing, own, !!banter.button(shown)], () => [el('div', {}, el('span', { class: 'kicker', text: f.name }), el('h2', { text: own ? title(shown) : I.name })), own ? el('time', { class: 'g-time' }) : null, banter.button(shown),
       btn('?', () => { rules = !rules; render(); }, 'icon' + (rules ? ' on' : ''), { 'aria-label': 'How to play', 'aria-expanded': rules ? 'true' : 'false', 'data-f': 'rules' }), btn('✕', () => closeTV(false), 'icon', { 'aria-label': 'Hide this panel', 'data-f': 'close' })]);
     body.className = 'g-body' + (playing ? ' g-' + shown : ''); const how = rules ? el('ul', { class: 'rules' }, I.rules.map(r => el('li', { text: r }))) : null;
     if (own) {
@@ -303,7 +307,7 @@ export function createGames(app) {
   const DIE = { 1: '4', 2: '08', 3: '048', 4: '0268', 5: '02468', 6: '023568' };
   let board = null; const boardImg = () => { if (!board) board = drawBoard(document.createElement('canvas'), 600); return board; };
 
-  return { onAir, refresh: () => { if (open) render(); }, onTable, onHand, onWelcome, onError, onLive, onExtra, onCall, show, hide: () => closeTV(false), tune, watching: () => want, sitDown, getUp, seatedAt, playingAt, staged, endPlay, now, isOpen: () => open, isTall: () => open && panel.classList.contains('tall'), quiet: () => !!play?.api.quiet?.(), table: (id) => tables[id]?.pub,
+  return { onBanter: banter.hear, onAir, refresh: () => { if (open) render(); }, onTable, onHand, onWelcome, onError, onLive, onExtra, onCall, show, hide: () => closeTV(false), tune, watching: () => want, sitDown, getUp, seatedAt, playingAt, staged, endPlay, now, isOpen: () => open, isTall: () => open && panel.classList.contains('tall'), quiet: () => !!play?.api.quiet?.(), table: (id) => tables[id]?.pub,
     stage: () => (play?.M.stage ? play.api : null), refresh: () => { if (open) render(); } };
 }
 

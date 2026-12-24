@@ -1,7 +1,7 @@
 // Tower Defense on the phone: the whole village fits on the screen, everything is done by tapping. Tap a round place to build, a tower to improve it,
 // the road to throw a snowball. The wave is computed here with the same code as on the server (public/shared/defense.js); this file only draws it.
-import { THREE, batch, mat, clamp, lerp } from '../stage.js?v=24';
-import { el, fill } from './kit.js?v=24';
+import { THREE, batch, mat, clamp, lerp } from '../stage.js?v=25';
+import { el, fill } from './kit.js?v=25';
 import { TOWERS, GOBLINS, WAVES, PILE, GIFT, STEP, FLIGHT, COOL, OP, STARS, Mirror, where, worth, refuse, stars } from '../shared/defense.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

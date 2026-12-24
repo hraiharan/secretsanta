@@ -1,6 +1,6 @@
 // Escape Room on the phone: Santa's study as one painted room. Tap something in it and you stand right in front of it; your notes lie underneath.
 // Everybody has other notes. Tap one and it is read out: then everybody has it. The right answers are not in here, only the server knows them.
-import { el, fill, part, talk, typeLine, people } from './kit.js?v=24';
+import { el, fill, part, talk, typeLine, people } from './kit.js?v=25';
 import { dice } from '../shared/dice.js';
 import { LEVELS, LOCKS, PLACES, QUICK, COLOURS, PATTERNS, say, show, giftName, symbolOf } from '../shared/escape.js';
 export const css = true;

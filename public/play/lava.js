@@ -1,10 +1,10 @@
 // Floor Is Lava on the phone: presents floating in lava, giant snowballs from the sky, and everybody shoving everybody.
 // Every phone builds the same level from the round's seed number and moves its own character. Falling in is reported to the server.
-import { THREE, batch, label, dispose, mat, clamp, lerp } from '../stage.js?v=24';
+import { THREE, batch, label, dispose, mat, clamp, lerp } from '../stage.js?v=25';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { level, lavaAt, LEN, HALF } from '../shared/lava.js';
-import { listed, signed } from './kit.js?v=24';
+import { listed, signed } from './kit.js?v=25';
 export const stage = true;
 const PAPER = ['#d42f33', '#1f8f4c', '#2f7fd0', '#f2a71b', '#8a45c4'], GIFT = { wings: ['🚀', 'Double jump!', '#7fd0ff'], shield: ['🛡️', 'Lava shield!', '#9be37a'], push: ['💥', 'Mega shove!', '#ffb14a'] }, WARN = 2.6, FALL = 1.25;
 

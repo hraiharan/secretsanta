@@ -1,9 +1,9 @@
 // The panels of the common room. The piano: a keyboard for your fingers that everybody in the room can hear, with lights that
 // show you the next key if you would like to learn a tune. The drinks: pick one and your character carries the mug around.
 // The television: who is playing what, with a button that takes you there. The little shop: what your coins can buy.
-import { el } from './ui.js?v=24';
-import { DRINKS } from './lounge.js?v=24';
-import { SHOP, PAY } from './shared/shop.js?v=24';
+import { el } from './ui.js?v=25';
+import { DRINKS } from './lounge.js?v=25';
+import { SHOP, PAY } from './shared/shop.js?v=25';
 
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, NAMES = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B'], BLACK = [1, 3, 6, 8, 10];
 const midi = (n) => { const m = /^([A-G])(#|b)?(\d)$/.exec(n); return STEPS[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1); };

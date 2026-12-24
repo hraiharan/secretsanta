@@ -1,7 +1,7 @@
 // Snow Golf on the phone: a little course at dusk, built from the hole's numbers in public/shared/golf.js. Drag back anywhere, let go, and the ball rolls with the same code
 // that the server uses, so what you see is what counts. The balls of the others are see-through and roll on every phone at the same moment.
-import { THREE, batch, label, mat, clamp, lerp, dispose } from '../stage.js?v=24';
-import { el, fill } from './kit.js?v=24';
+import { THREE, batch, label, mat, clamp, lerp, dispose } from '../stage.js?v=25';
+import { el, fill } from './kit.js?v=25';
 import { hole, height, inside, onIce, strike, step, moverAt, cupAt, called, DT, MOST, R, WALL, CUP } from '../shared/golf.js';
 import { dice } from '../shared/dice.js';
 export const stage = true, css = true;

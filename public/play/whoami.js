@@ -1,5 +1,5 @@
 // Who Am I? on the phone: a paper note on every forehead, whose turn it is in the spotlight, and a page with everything you know about yourself.
-import { el, box, part, fill, typeLine, listed } from './kit.js?v=24';
+import { el, box, part, fill, typeLine, listed } from './kit.js?v=25';
 export const css = true;
 
 const TILT = [-5, 4, -3, 6, -6, 3, 5, -4, 2, -2], SIGN = { y: '✓', n: '✗', m: '?' }, TELL = { y: 'Yes', n: 'No', m: 'Not sure' }, TH = ['', 'first', 'second', 'third'];

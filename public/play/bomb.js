@@ -1,5 +1,5 @@
 // Bomb Squad on the phone. One person sees a chunky wrapped present with a glitter bomb in it, the others a worn paper manual. Everything you tap to "tell" is sent by the server from what you really have.
-import { el, box, part, fill, listed } from './kit.js?v=24';
+import { el, box, part, fill, listed } from './kit.js?v=25';
 import { COLORS, WORDS, SYMBOLS, KINDS, STEP, ifText, doText } from '../shared/bomb.js';
 export const css = true;
 

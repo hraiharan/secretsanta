@@ -2,10 +2,10 @@
 // a notice board, a camera for group photos, and a cat. This file builds the furniture; lounge-ui.js has the panels you press on
 // and house.js decides what happens when you walk up to something.
 import * as THREE from 'three';
-import { batch, label } from './kit3d.js?v=24';
-import { drawTV } from './tv.js?v=24';
-import { skins } from './surfaces.js?v=24';
-import * as A from './arch.js?v=24';
+import { batch, label } from './kit3d.js?v=25';
+import { drawTV } from './tv.js?v=25';
+import { skins } from './surfaces.js?v=25';
+import * as A from './arch.js?v=25';
 
 const WOOD = '#9a6a45', DARK = '#5a3a26', BRASS = '#e0aa45', CREAM = '#fff6e0', SNOW = '#f7fbff', PINE = '#1f4d3f', Q = Math.PI / 2, TAU = Math.PI * 2;
 

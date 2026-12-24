@@ -27,6 +27,8 @@ import * as rescue from './rescue.js';
 import * as tennis from './tennis.js';
 import * as defense from './defense.js';
 import * as soccer from './soccer.js';
+import { tidy } from './util.js';
+import { NO_TYPING, MAX, isReady } from '../../public/shared/banter.js';
 export const GAMES = { cards, bluff, memory, race, lava, wacky, chairs, snowfight, sketch, traitor, undercover, quiz, ladders, ttt, kitchen, whoami, puzzle, murder, escape, bomb, build, golf, rescue, tennis, defense, soccer };
 export const TURN_MS = 45000, AWAY_MS = 12000;
 
@@ -64,7 +66,7 @@ export function start(t, who, c) {
   if (!t.seats.includes(who)) return { error: 'Sit down first.' };
   t.seats = t.seats.filter(c.online); const G = GAMES[t.id];
   if (t.seats.length < (G.solo ? 1 : G.min)) return { error: `This game needs at least ${G.min} people.` };
-  t.players = [...t.seats]; t.g = G.create(t.players.length, c.rng, c.now, options(t)); t.phase = 'playing'; t.winners = []; t.miss = {}; t.moved = 0; t.round++;
+  t.players = [...t.seats]; t.g = G.create(t.players.length, c.rng, c.now, options(t)); t.phase = 'playing'; t.winners = []; t.miss = {}; t.moved = 0; t.talk = []; t.round++;
   sync(t, c); return { ...settle(t, c), moved: true };
 }
 export function act(t, who, a, c) {
@@ -89,6 +91,17 @@ export function leave(t, who, c) {
   const G = GAMES[t.id], turn = t.g.turn; sync(t, c); G.quit(t.g, i, c.rng, c.now);
   if (!G.live && !t.g.over && t.g.turn === turn) return { moved: true };
   return { ...settle(t, c), walkover: true, moved: true };
+}
+// Vetti Pechu, the silly talk of the people in one round (public/shared/banter.js). It lasts until the next round starts. Only who is really
+// playing can say or hear something: nobody who watches, waits for the next round, or has left.
+export const talkers = (t) => (t.phase === 'waiting' || t.players.length < 2 ? [] : t.players.filter((who, i) => t.seats.includes(who) && !t.g.out[i]));
+export function banter(t, who, text) {
+  if (!talkers(t).includes(who)) return { error: 'Only the people in this game can talk here.' };
+  const p = t.players.indexOf(who), playing = t.phase === 'playing'; text = tidy(text, MAX);
+  if (!text) return { error: 'Type something first.' };
+  if (playing && t.g.dead?.[p]) return { error: 'You were voted out. You can only listen now.' };
+  if (playing && NO_TYPING.includes(t.id) && !isReady(t.id, text)) return { error: 'Only the ready-made lines in this game, so nobody gives anything away.' };
+  const line = { n: (t.talk?.at(-1)?.n || 0) + 1, p, text }; t.talk = [...(t.talk || []), line].slice(-30); return { line };
 }
 // somebody lost their connection or came back: a live game may be waiting for them
 export function presence(t, c) {

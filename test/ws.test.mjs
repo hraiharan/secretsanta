@@ -6,37 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 
-const BASE = process.argv[2] || 'http://127.0.0.1:8787';
-const WSB = BASE.replace(/^http/, 'ws');
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+import { BASE, WSB, sleep, post, Client } from './client.mjs';
 let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
-
-async function post(path, data, cookie = '') {
-  const r = await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json', cookie, origin: BASE }, body: JSON.stringify(data) });
-  const j = await r.json().catch(() => ({}));
-  const sc = r.headers.get('set-cookie') || ''; const m = /ss=([^;]*)/.exec(sc);
-  return { status: r.status, json: j, cookie: m ? `ss=${m[1]}` : cookie };
-}
-class Client {
-  constructor(name, cookie) { this.name = name; this.cookie = cookie; this.msgs = []; this.waiters = []; }
-  open(code) {
-    return new Promise((res, rej) => {
-      this.ws = new WebSocket(`${WSB}/ws/${code}`, { headers: { cookie: this.cookie, origin: BASE } });
-      this.ws.onmessage = (e) => { const m = JSON.parse(e.data); this.msgs.push(m); this.waiters = this.waiters.filter(w => !(w.f(m) && (w.r(m), true))); };
-      this.ws.onerror = () => rej(new Error('ws error for ' + this.name));
-      this.ws.onclose = (e) => { this.closed = e.code; };
-      this.next(m => m.t === 'welcome' || m.t === 'locked' || m.t === 'full' || m.t === 'signin', 4000).then(res, rej);
-    });
-  }
-  send(m) { this.ws.send(JSON.stringify(m)); }
-  next(f, ms = 3000) {
-    const hit = this.msgs.find(f); if (hit) { this.msgs.splice(this.msgs.indexOf(hit), 1); return Promise.resolve(hit); }
-    return new Promise((res, rej) => { const w = { f, r: (m) => { this.msgs.splice(this.msgs.indexOf(m), 1); res(m); } }; this.waiters.push(w); setTimeout(() => rej(new Error(`${this.name}: timed out${this.closed ? ` (closed: ${this.closed})` : ""} waiting for ${String(f).slice(0, 120)}, last: ${JSON.stringify(this.msgs.slice(-2)).slice(0, 500)}`)), ms); });
-  }
-  async none(f, ms = 600) { await sleep(ms); return !this.msgs.some(f); }
-  clear() { this.msgs = []; }
-  close() { try { this.ws.close(); } catch {} }
-}
 
 // ── host builds a house
 const host = await post('/auth/dev', { name: 'Hari' });
@@ -83,7 +54,7 @@ ok(w3.you.slot === 3, 'reconnect returns the same seat');
 await G[2].next(m => m.t === 'replaced'); ok(true, 'the old tab is told it was replaced');
 G[2] = G3b;
 
-// ── online / offline (nobody is told when somebody was last here)
+// ── online / offline (in a new house nobody is told when somebody was last here)
 H.clear(); G[7].close();
 const off = await H.next(m => m.t === 'offline');
 ok(off.slot === 8 && !('seen' in off), 'everyone hears who went offline, but not when');
@@ -315,6 +286,24 @@ ok((await G[0].next(m => m.t === 'table' && m.id === 'quiz' && m.pub.phase === '
 }
 backAgain.close(); hallC.close();
 
+
+// ── last seen, in a house of its own: the host switches it on and off, and while it is off no times leave the server
+{
+  const code = (await post('/api/rooms', { title: 'Last seen', budget: '₹500' }, host.cookie)).json.code, isOn = (on) => m => m.t === 'lastSeen' && m.on === on, left = m => m.t === 'offline';
+  const cookie = {}, join = async (name) => { cookie[name] ||= (await post('/auth/guest', { code, name, pin: '1234' })).cookie; const c = new Client(name, cookie[name]), w = await c.open(code); return { c, w, slot: w.you.slot }; };
+  const H = new Client('host', host.cookie), hw = await H.open(code), { c: A } = await join('Asha'), b = await join('Bala'); ok(hw.room.lastSeen === false, 'it is off in a new house');
+  H.clear(); A.send({ t: 'lastSeen', on: true }); ok(await H.none(m => m.t === 'lastSeen'), 'a guest cannot switch it on');
+  const t0 = Date.now(); b.c.close(); ok(!('seen' in await H.next(left)), 'while it is off, nobody hears when somebody left');
+  H.send({ t: 'lastSeen', on: true }); const on = await A.next(isOn(true)), at = on.seen[b.slot];
+  ok(Math.abs(at - t0) < 3000 && Object.keys(on.seen).length === 1, 'switched on: everyone gets the time of who is offline, and of nobody else');
+  A.clear(); H.send({ t: 'settings', s: { title: 'Renamed' } }); const { room } = await A.next(m => m.t === 'room'); ok(room.lastSeen === true && room.title === 'Renamed' && room.budget === '₹500', 'saving the other settings leaves it on, and it leaves them alone');
+  const c = await join('Chitra'); ok(c.w.room.lastSeen && c.w.members.every(m => (m.slot === b.slot ? m.seen === at : !('seen' in m))), 'people who come in later see it too');
+  H.clear(); const b2 = await join('Bala'); ok(!('seen' in (await H.next(m => m.t === 'member')).m), 'no time for somebody who is back');
+  b2.c.close(); ok(Math.abs((await H.next(left)).seen - Date.now()) < 3000, 'and a new time when they leave again');
+  H.send({ t: 'lastSeen', on: false }); ok(!Object.keys((await A.next(isOn(false))).seen).length, 'switched off: the times are gone');
+  c.c.close(); ok(!('seen' in await H.next(left)), 'and nobody hears a new one'); const d = await join('Dev'); ok(!d.w.room.lastSeen && d.w.members.every(m => !('seen' in m)), 'also not the people who come in later');
+  for (const x of [H, A, d.c]) x.close();
+}
 all.forEach(c => c.close());
 console.log(`ws: ${checks} checks passed`);
 process.exit(0);

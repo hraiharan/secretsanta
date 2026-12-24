@@ -1,0 +1,59 @@
+/* Vetti Pechu: the talk of the people in one game (banter.js). Yellow and black like an auto rickshaw, so nobody mistakes it for the group chat. */
+#banter, #banterPops, .bt-open { --auto: #ffcb1f; --tar: #211d2e; }
+#game > header button.bt-open, #stage .st-top button.bt-open { background: var(--auto); color: var(--tar); }
+.bt-open > span { font-size: 21px; line-height: 1; } .bt-open .badge { box-shadow: 0 0 0 2px #fff; }
+#stage .st-top button.bt-open { flex: none; pointer-events: auto; width: 46px; height: 46px; box-shadow: none; backdrop-filter: none; }
+
+#banter { position: fixed; z-index: 7; left: 14px; bottom: 14px; width: 372px; height: min(600px, calc(100dvh - 100px)); display: flex; flex-direction: column; overflow: hidden; background: var(--auto); color: var(--tar); border-radius: 22px; box-shadow: 0 0 0 3px var(--tar), var(--shadow); outline: none; transition: transform .22s cubic-bezier(.2, .9, .3, 1.15), opacity .16s, visibility .22s; }
+#banter.hidden { visibility: hidden; opacity: 0; transform: translateY(26px) scale(.97); }
+#banter > * { flex: none; }
+#banter > header { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 10px 16px 16px; background: var(--tar); color: #fff; }
+#banter > header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: repeating-conic-gradient(var(--auto) 0 25%, var(--tar) 0 50%) 0 0 / 8px 8px; }     /* the checks on the side of a taxi */
+#banter > header > div { flex: 1; min-width: 0; display: grid; line-height: 1.25; } #banter > header b { font-size: 19px; font-weight: 600; color: var(--auto); } #banter > header b i { margin-left: 8px; font-style: normal; font-weight: 500; font-size: 13px; color: #fff; opacity: .85; } .bt-who { font-size: 12.5px; color: #dcd8e6; }
+#banter .bt-x { width: 38px; height: 38px; padding: 0; flex: none; background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; font-size: 15px; }
+
+.bt-log { flex: 1 1 0 !important; min-height: 64px; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 4px; display: flex; flex-direction: column; gap: 6px; }
+.bt-log p, #banterPops p { margin: 0; display: flex; align-items: flex-start; gap: 7px; font-size: 14.5px; line-height: 1.3; }
+.bt-log p > span, #banterPops p > span { min-width: 0; padding: 6px 11px; border-radius: 5px 15px 15px 15px; background: #fff; color: var(--tar); overflow-wrap: anywhere; }
+.bt-log p b, #banterPops p b { font-weight: 600; margin-right: 2px; } .bt-log p small, #banterPops p small { display: block; font-size: 12px; opacity: .72; }
+.bt-log p:first-child { margin-top: auto; } .bt-log p.me { flex-direction: row-reverse; } .bt-log p.me > span { border-radius: 15px 5px 15px 15px; background: var(--tar); color: #fff; } .bt-log p.me b { color: var(--auto); }
+.bt-log .bt-empty { margin: auto; text-align: center; font-size: 14px; }
+
+.bt-tabs { display: flex; gap: 4px; padding: 7px 10px; overflow-x: auto; scrollbar-width: none; } .bt-tabs::-webkit-scrollbar { display: none; }
+.bt-tabs button { flex: 1 1 36px; min-width: 32px; height: 40px; padding: 0 3px; gap: 5px; border-radius: 13px; background: rgba(33, 29, 46, .1); color: var(--tar); box-shadow: none; font-size: 14px; white-space: nowrap; } .bt-tabs button span { font-size: 19px; line-height: 1; } .bt-tabs button b { font-weight: 600; }
+.bt-tabs button.on { flex: 0 0 auto; padding: 0 11px; background: var(--tar); color: #fff; }
+.bt-lines { height: 214px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 10px 10px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; gap: 7px; align-content: start; }
+.bt-lines button { display: grid; align-content: center; justify-content: start; justify-items: start; gap: 1px; min-height: 52px; padding: 6px 11px; border-radius: 14px; background: #fff; color: var(--tar); box-shadow: 0 2px 0 rgba(33, 29, 46, .28); font-size: 14.5px; font-weight: 500; line-height: 1.2; text-align: left; white-space: normal; } .bt-lines button small { font-size: 12px; font-weight: 400; color: #625c70; }
+.bt-lines button:active { transform: translateY(2px); box-shadow: none; background: #fff3c2; }
+#banter .bt-type { display: flex; gap: 7px; padding: 9px 10px 10px; background: rgba(33, 29, 46, .1); } .bt-input { flex: 1; min-width: 0; height: 42px; padding: 0 14px; border: 0; border-radius: 21px; background: #fff; color: var(--tar); font: 400 16px Fredoka, sans-serif; user-select: text; -webkit-user-select: text; } #banter .bt-send { height: 42px; background: var(--tar); color: #fff; box-shadow: none; }
+#banter .bt-note { margin: 0; padding: 9px 14px 11px; background: rgba(33, 29, 46, .1); font-size: 12.5px; line-height: 1.3; }
+#banter :is(button, input, .bt-log):focus-visible { outline: 3px solid var(--tar); outline-offset: 2px; } #banter header button:focus-visible { outline-color: var(--auto); }
+
+/* what somebody just said, for a moment, while the talk is closed. Never in the way of a finger */
+#banterPops { position: fixed; z-index: 7; left: 14px; bottom: 14px; max-width: min(340px, calc(100vw - 28px)); display: grid; justify-items: start; gap: 6px; pointer-events: none; }
+#banterPops p { animation: btIn .28s cubic-bezier(.2, .9, .3, 1.4) both; transition: opacity .3s; } #banterPops p > span { background: var(--auto); box-shadow: 0 3px 12px rgba(20, 16, 40, .3); } #banterPops p.me > span { background: var(--tar); color: #fff; } #banterPops p.gone { opacity: 0; } #banterPops .face { box-shadow: 0 0 0 2px #fff; }
+@keyframes btIn { from { opacity: 0; transform: translateY(12px) scale(.9); } }
+@media (prefers-reduced-motion: reduce) { #banterPops p { animation: none; } #banter { transition: none; } }
+
+/* phones: it comes up from below and closes again after a tap on a line */
+@media (max-width: 899px) {
+  #banter { left: 6px; right: 6px; width: auto; bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--kb, 0px)); height: min(500px, 74dvh); }
+  body.in-stage #banter:not(.typing) { height: auto; } body.in-stage #banter:not(.typing) .bt-log { display: none; }            /* in an action game every second counts: just the lines */
+  #banter.typing { height: min(300px, calc(var(--vvh, 100dvh) - 20px)); } #banter.typing :is(.bt-tabs, .bt-lines) { display: none; }
+  #banterPops { left: 10px; right: 10px; bottom: auto; top: calc(max(6px, env(safe-area-inset-top)) + 106px); } #banterPops p { font-size: 14px; }
+  body.in-stage #banterPops { top: auto; bottom: calc(max(30px, env(safe-area-inset-bottom) + 20px) + 160px); }
+}
+/* a phone on its side: on the left half, the full height */
+@media (max-height: 500px) and (orientation: landscape) {
+  #banter { left: max(8px, env(safe-area-inset-left)); right: auto; top: max(8px, env(safe-area-inset-top)); width: min(420px, 48vw); height: auto; } #banter > header { padding: 5px 8px 11px 14px; } #banter .bt-x { width: 34px; height: 34px; }
+  body.in-stage #banter:not(.typing) { height: auto; } #banter .bt-lines { flex: 1 1 0; height: auto; min-height: 0; } #banter:not(.typing) .bt-log { display: none; } .bt-tabs { padding: 5px 8px; } .bt-tabs button { height: 36px; } #banter .bt-type { padding: 6px 8px; } #banter .bt-note { padding: 6px 12px 7px; }
+  #banter.typing { height: auto; } #banter.typing > header { display: none; }
+  #banterPops { left: max(12px, env(safe-area-inset-left)); top: 58px; max-width: 46vw; } body.in-stage #banterPops { bottom: 168px; }
+  #game.tall:has(.bt-open) > footer { right: 142px; }
+}
+/* a game that takes the whole phone: only the newest line, in the head over the name of the game, so it never covers a question or a drawing */
+@media (max-width: 640px), (max-height: 500px) and (orientation: landscape) {
+  body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops { left: calc(max(6px, env(safe-area-inset-left)) + 6px); right: auto; top: max(6px, env(safe-area-inset-top)); bottom: auto; height: 54px; align-content: center; max-width: calc(100vw - 232px); }
+  body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops :is(p:not(:last-child), .face, small) { display: none; } body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops p > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 3px 10px; border-radius: 13px; font-size: 13px; line-height: 1.18; box-shadow: 0 0 0 2px var(--tar); }
+}
+@media (max-height: 500px) and (orientation: landscape) { body:has(#game.tall:not(.hidden)):not(.in-stage) #banterPops { height: 46px; max-width: min(400px, calc(100vw - 370px)); } }

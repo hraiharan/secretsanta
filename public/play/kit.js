@@ -1,7 +1,7 @@
 // Pieces that the game screens share: people with their faces, talking, voting, and drawing only what changed.
 // Phones get a new view of the game several times a second, so nothing here is thrown away and built again unless it is different
 // (otherwise the keyboard would close while you type, and a tap could land on a button that has just been replaced).
-import { el } from '../ui.js?v=24';
+import { el } from '../ui.js?v=25';
 export { el };
 
 // put exactly these things inside parent, without touching the ones that are already there

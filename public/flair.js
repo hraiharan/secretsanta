@@ -1,6 +1,6 @@
 // What coins can buy, in 3D: stardust behind your feet, a baby penguin that follows you, and fireworks for everybody.
 import * as THREE from 'three';
-import { batch } from './kit3d.js?v=24';
+import { batch } from './kit3d.js?v=25';
 
 const Q = Math.PI / 2, STAR = ['#ffd35c', '#fff3c4', '#ffb84d', '#bfe9ff'].map(c => new THREE.Color(c)), SHELL = ['#ffcf4a', '#ff5a4d', '#6fd3ff', '#7ee08a', '#ff8fc8', '#fff1c9'].map(c => new THREE.Color(c));
 

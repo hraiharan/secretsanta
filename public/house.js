@@ -7,23 +7,23 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { createUI } from './ui.js?v=24';
-import { buildPlaza, HALL, LIFT, FC, PLAZA_R } from './plaza.js?v=24';
-import { roofAt } from './annex.js?v=24';
-import { STATUE, HAIL } from './statue.js?v=24';
-import { createGames } from './games.js?v=24';
-import { createTabletop } from './tabletop.js?v=24';
-import { DRINKS, mug as mugShape } from './lounge.js?v=24';
-import { createLoungeUI } from './lounge-ui.js?v=24';
-import { createLift } from './lift.js?v=24';
-import { createFlair } from './flair.js?v=24';
-import { createStargaze, buildDeck, toWorld, DECK, POSTS } from './stargaze.js?v=24';
-import { bakeChar, batch, dispose } from './kit3d.js?v=24';
-import { buildPerson } from './people.js?v=24';
-import { buildCamp, inCampLand, onCamp, CAMP } from './camp.js?v=24';
-import { createMoves } from './moves.js?v=24';
-import { SHOP } from './shared/shop.js?v=24';
-import { createNewYear } from './newyear.js?v=24';
+import { createUI } from './ui.js?v=25';
+import { buildPlaza, HALL, LIFT, FC, PLAZA_R } from './plaza.js?v=25';
+import { roofAt } from './annex.js?v=25';
+import { STATUE, HAIL } from './statue.js?v=25';
+import { createGames } from './games.js?v=25';
+import { createTabletop } from './tabletop.js?v=25';
+import { DRINKS, mug as mugShape } from './lounge.js?v=25';
+import { createLoungeUI } from './lounge-ui.js?v=25';
+import { createLift } from './lift.js?v=25';
+import { createFlair } from './flair.js?v=25';
+import { createStargaze, buildDeck, toWorld, DECK, POSTS } from './stargaze.js?v=25';
+import { bakeChar, batch, dispose } from './kit3d.js?v=25';
+import { buildPerson } from './people.js?v=25';
+import { buildCamp, inCampLand, onCamp, CAMP } from './camp.js?v=25';
+import { createMoves } from './moves.js?v=25';
+import { SHOP } from './shared/shop.js?v=25';
+import { createNewYear } from './newyear.js?v=25';
 const C = window.SANTA;
 const $ = (s) => document.querySelector(s);
 let HOUSE_NAME = 'our house';
@@ -98,6 +98,9 @@ function onViewport() {
   document.body.classList.toggle('kb', kb > 120);
 }
 vv?.addEventListener('resize', onViewport); vv?.addEventListener('scroll', onViewport); onViewport();
+// The browser must never zoom this page (nothing would bring it back). iPhones ignore the viewport tag for a pinch, and a trackpad pinch is ctrl + wheel.
+for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
 // Automatic quality: if the phone really can't keep up, draw fewer pixels and softer shadows. Remembered for next time.
 // (v2: the old key stepped down on any hiccup and then stayed blurry for good, so everyone starts fresh.)
@@ -2667,6 +2670,33 @@ let zoomTween = null, camFocus = null;
 function zoomTo(z, dur = 1.2) { zoomTween = { z0: camera.zoom, z1: z, t: 0, dur }; }
 let skyZoom = 1; const rpgZoom = () => (innerWidth < 640 ? 2.6 : 1.6) * (TOWER.at === 8 ? skyZoom : 1);      // skyZoom: a wider picture for the fireworks on the roof (newyear.js)
 const _fwd = V(), _right = V();
+function homeZoom() {                                       // the zoom that belongs to what is on the screen now
+  const phone = innerWidth < 640;
+  if (creating) return phone ? 7.5 : innerHeight < 500 ? 6.5 : 5.2;
+  if (camFocus?.corner) return phone ? 3.1 : innerHeight < 500 ? 2.6 : 2.7;
+  return rpgZoom() * (loungeUI.playing() ? 1.4 : games.isOpen() && atTable() ? (phone ? 1.15 : 1.7) : 1);
+}
+const ownCamera = () => !!show || (camFocus && !camFocus.corner && !creating);     // a show or the sleigh is steering
+// a pinch or the wheel is only a closer look: the usual zoom comes back when you walk off, or open or close something
+let walked = false, panels = '';
+function keepZoom(P) {
+  const walks = !!P && (P.manual || P.path.length > 0), now = [ui.modalOpen(), ui.drawerOpen(), games.isOpen(), lift.isOpen(), loungeUI.isOpen(), dialogOpen()].join();
+  if (((walks && !walked) || now !== panels) && started && !zoomTween && !ownCamera() && Math.abs(camera.zoom - homeZoom()) > 0.02) zoomTo(homeZoom(), 0.7);
+  walked = walks; panels = now;
+}
+function turned() {                                         // turning the phone changes what the usual zoom is
+  if (!started || ownCamera()) return;
+  if (camFocus?.corner) lookAtCorner(true); else if (Math.abs(camera.zoom - homeZoom()) > 0.02 || zoomTween) zoomTo(homeZoom(), 0.5);
+}
+// Never stuck: if the reason for waiting is gone (the walk was cut off, a card was swept away), hand the controls back
+let idleBusy = 0;
+function notStuck(dt) {
+  if (show?.back && !dialogOpen()) show.back();              // the reveal's last card went away without its button
+  if (camFocus?.corner && loungeUI.at() !== 'corner' && !show) { camFocus = null; zoomTo(homeZoom(), 0.7); }
+  const P = me(), going = !!show || lift.riding() || !!(P && (P.path.length || P.onArrive)) || !!(camFocus && !camFocus.corner) || ui.modalOpen();
+  idleBusy = busy && !going ? idleBusy + dt : 0;
+  if (idleBusy > 1) { idleBusy = 0; busy = false; zoomTo(homeZoom()); }
+}
 
 // ───────────────────────── dialogue card ─────────────────────────
 const ui0 = {
@@ -2797,7 +2827,7 @@ function findNear(P = me()) {
   const px = p.x + Math.sin(P.yaw) * 0.45, pz = p.z + Math.cos(P.yaw) * 0.45;
   let best = null, bd = 0.7;
   for (const id of spotIds) {
-    const d = spotDefs[id]; if (d.L !== P.layer || (d.room && (d.seats || d.up) && P.mode === 'sit') || asleep(P)) continue;
+    const d = spotDefs[id]; if (d.L !== P.layer || (P.mode === 'sit' && (id.startsWith('corner') || d.room && (d.seats || d.up))) || asleep(P)) continue;
     const dd = Math.min(rectDist(d.area, px, pz), rectDist(d.area, p.x, p.z) + 0.15); if (dd < bd) { bd = dd; best = id; }
   }
   for (const d of S.drops.values()) {
@@ -2877,6 +2907,7 @@ function visit(id, walk = true) {
   go(() => {
     face(who, d.look[0], d.look[2]);
     setTimeout(() => {
+      if (show || creating || lift.riding() || (camFocus && !camFocus.corner)) return;       // something bigger took over meanwhile
       busy = false; if (!d.game) zoomTo(rpgZoom());
       if (d.special) return useSpecial(id, seat);
       if (d.extra) { markPoked(id); netSend({ t: 'visit', id }); if (seat) sit(who, seat); else who.reachT = 0.9; d.use?.(who, seat); return; }
@@ -2885,7 +2916,7 @@ function visit(id, walk = true) {
       netSend({ t: 'visit', id });
       const f = funById[id];
       if (d.markerSprite && d.markerSprite.visible) burst(d.markerSprite.position, 30, 1.4, 0, d.L ? UFH : (heightAt(0, d.marker[0], d.marker[2]) ?? 0));
-      if (f) { say(who, f.say, 2600); setTimeout(() => showCard({ kicker: 'a little something', title: f.title, text: f.text, button: 'Nice' }), 700); }
+      if (f) { say(who, f.say, 2600); setTimeout(() => { if (!show) showCard({ kicker: 'a little something', title: f.title, text: f.text, button: 'Nice' }); }, 700); }
     }, 220);
   });
 }
@@ -2893,7 +2924,7 @@ function useSpecial(id, seat) {
   const who = me();
   if (spotDefs[id].lift) { lift.show(); return; }
   if (spotDefs[id].soon) { const g = C.games[spotDefs[id].game]; showCard({ kicker: C.floors[TOWER.at].name.toLowerCase(), title: `${g.icon} ${g.name}`, text: `${g.short}\n\nThis one is not open yet. It is next on the list!`, button: 'OK' }); return; }
-  if (spotDefs[id].game) { if (seatTaken(seat)) seat = tableSeat(spotDefs[id].seats); if (seat) sit(who, seat); games.sitDown(spotDefs[id].game); return; }
+  if (spotDefs[id].game) { if (seatTaken(seat)) seat = tableSeat(spotDefs[id].seats); if (seat) sit(who, seat); else zoomTo(rpgZoom()); games.sitDown(spotDefs[id].game); return; }
   if (id === 'bench') { sit(who, seat); netSend({ t: 'visit', id: 'bench' }); ui.openDrawer('chat'); return; }
   if (id === 'stockings') { who.reachT = 0.9; ui.openStockings(); return; }
   if (id === 'mailbox') { who.reachT = 0.9; mailFlag.userData.up = false; ui.openDrawer('mail'); return; }
@@ -3129,17 +3160,17 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 // ───────────────────────── names drawn: sleigh + secret mission ─────────────────────────
 // The draw: Santa's sleigh flies over, and once it is gone a pop-up gift tag tells you who you're buying for.
 const tagKey = () => `ss-tag-${S.code}-${S.room?.draw}`;
+let announced = 0;
 function announceDraw(redrawn, missed = false) {
   if (!S.giftee || show) return;
   if (creating) return;                                  // shown once they finish making their character
-  ui.closeAll(); busy = true;
+  ui.closeAll(); busy = true; const mine = ++announced; if (me()) { me().path = []; me().onArrive = null; }
   camFocus = me() ? me().root.position.clone().add(V(0, 2.5, 0)) : null; zoomTo(rpgZoom() * 0.55, 1.5);
   const no = S.room.draw, gaze = !!stars?.on(), back = () => { if (gaze && !show && me()?.seat?.star) stars.open(); }; let told = false; stars?.close();      // whoever watches the stars sees the sleigh first, and the sky again afterwards
   const tell = () => {
     if (told) return; told = true;
-    if (S.room?.draw !== no) return;                     // drawn again meanwhile: the newer draw tells it
-    if (show) return;                                    // the reveal started meanwhile: it owns the screen now
-    if (S.room?.phase !== 'drawn' || !S.giftee) { busy = false; camFocus = null; zoomTo(rpgZoom()); return; }
+    if (show || mine !== announced) return;              // the reveal owns the screen now, or a newer draw tells it
+    if (S.room?.draw !== no || S.room?.phase !== 'drawn' || !S.giftee) { busy = false; camFocus = null; zoomTo(rpgZoom()); return; }
     const P = me(); if (P) { jump(P); hearts(P.root.position.clone().add(V(0, 1.8, 0))); burst(P.root.position.clone().add(V(0, 3, 0)), 50, 1.4); }
     chime();
     try { localStorage.setItem(tagKey(), '1'); } catch {}
@@ -3182,6 +3213,8 @@ async function playReveal(pairs, replay = false) {
   busy = true; revealNight = true; snowRate = 1.8; tvFinale = true; lampTarget = 1;
   chars.forEach(refreshHat);
   $('#skipShow').classList.remove('hidden');
+  const over = () => { show = null; busy = false; camFocus = null; snowRate = 1; $('#skipShow').classList.add('hidden'); zoomTo(rpgZoom()); };
+  try {
   camFocus = V(RT.x + 1.3, GFH + 1.2, RT.z + 0.4); zoomTo(rpgZoom() * 0.8);
   showCaption(replay ? 'The reveal, once more 🎄' : 'It\'s time! 🎄 Who was whose Secret Santa?', 3200);
   jingleBells();
@@ -3209,8 +3242,10 @@ async function playReveal(pairs, replay = false) {
   camFocus = V(-2.2, 3.6, -1.6); zoomTo(innerWidth < 640 ? 1.05 : 0.85, 2.6);   // pull back: the northern lights are out over the house
   chars.forEach((c, i) => [0, 700].forEach(ms => setTimeout(() => jump(c), ms + i * 120)));
   const list = orderPairs(pairs).map(p => `${nameOf(p.santa)} → ${nameOf(p.giftee)}`).join('\n');
-  const back = () => { show = null; busy = false; camFocus = null; snowRate = 1; zoomTo(rpgZoom()); };
+  const back = () => { if (show === token) over(); };
   showCard({ kicker: 'merry christmas', title: 'Everyone\'s Secret Santa', text: list + '\n\n(Santa → giftee)', button: 'Back to the house', alt: '📸 Group photo', letter: true }, back, () => { back(); setTimeout(groupPhoto, 300); });
+  token.back = back;
+  } catch (e) { console.error(e); over(); }
 }
 $('#skipShow').onclick = () => { if (show) show.skip = true; };
 
@@ -3242,6 +3277,8 @@ async function groupPhoto() {
   const others = chars.filter(c => c !== P).sort((a, b) => a.slot - b.slot), spots = photoSpots(chars.length);
   const front = chars.length > 5 ? Math.ceil(chars.length / 2) : chars.length, mid = Math.floor((front - 1) / 2);
   const order = others.slice(); order.splice(mid, 0, P);
+  let card = null; const home = () => { for (const c of chars) { if (c === P || c.net) continue; const s = saved.get(c); if (!s) continue; c.layer = s.L; c.root.position.set(s.x, s.y, s.z); c.yaw = c.goalYaw = s.yaw; settle(c); } };
+  try {
   camFocus = V(-3.5, GFH + 1.0, 0.75); zoomTo(rpgZoom() * (innerWidth < 640 ? 1.2 : 1.75), 1.2);
   showCaption('📸 Group photo! Everyone to the tree…', 2600);
   await Promise.race([Promise.all(order.map((c, i) => { if (c.mode === 'sit') standUp(c); c.path = []; return walkTo(c, spots[i][0], spots[i][1], 0); })), wait(5000)]);
@@ -3258,16 +3295,17 @@ async function groupPhoto() {
     await wait(800); el.className = '';
   }
   el.textContent = '';
-  const shot = await grabFrame();
+  const shot = await Promise.race([grabFrame(), wait(20000)]); if (!shot) return;
   fl.className = 'go'; setTimeout(() => fl.className = '', 450);
   crackle(0.9); crackle(0.7); if (!muted) tone(1600, ac().currentTime, 0.06, 'square', 0.02);
   chars.forEach((c, i) => setTimeout(() => jump(c), 300 + i * 90));
-  const card = await photoCard(shot);
+  const made = await photoCard(shot);
   await wait(900);
-  // back to normal: friends go back to where they really are; offline ones go back to where they stood
-  for (const c of chars) { if (c === P || c.net) continue; const s = saved.get(c); c.layer = s.L; c.root.position.set(s.x, s.y, s.z); c.yaw = c.goalYaw = s.yaw; settle(c); }
-  show = null; busy = false; camFocus = null; zoomTo(rpgZoom());
-  showPhoto(card);
+  card = made;
+  } catch (e) { console.error(e); toast('The photo did not work this time. Try again.'); }
+  // back to normal, whatever happened: friends go back to where they really are; offline ones go back to where they stood
+  finally { if (show === token) { home(); const n = $('#photoCount'); if (n) { n.textContent = ''; n.className = ''; } show = null; busy = false; camFocus = null; zoomTo(rpgZoom()); } }
+  if (card) showPhoto(card);
 }
 async function photoCard(shot, who = [...S.members.values()].sort((a, b) => a.slot - b.slot).map(m => m.name)) {
   try { await Promise.all([document.fonts.load('600 64px Fredoka'), document.fonts.load('700 56px Caveat')]); } catch {}
@@ -3317,8 +3355,34 @@ function showPhoto(card) {
 
 // ───────────────────────── network ─────────────────────────
 let myGiftAt = -1e9;
-const NET = { ws: null, on: false, lastSend: 0, lastSig: '', tries: 0, ever: false, stop: false };
-function netSend(m) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(m)); }
+const NET = { ws: null, on: false, lastSend: 0, lastSig: '', tries: 0, ever: false, stop: false, heard: 0, due: 0, timer: 0, no: 0, tab: Math.random().toString(36).slice(2, 10) };
+function netSend(m) {
+  if (NET.ws && NET.ws.readyState === 1) { NET.ws.send(JSON.stringify(m)); if (m.t !== 'pos' && Date.now() - NET.heard > 6000) netCheck(); return true; }
+  if (NET.ever && !NET.stop && m.t !== 'pos' && m.t !== 'live' && m.t !== 'watch') toast('Still reconnecting — that did not go through', null, 6000);
+  return false;                                                          // so a form can keep what was typed
+}
+// A phone that moves from Wi-Fi to mobile data, or wakes up, can be left with a connection that looks open and is dead. So after a quiet while we ask
+// ('ping' → 'pong', answered by Cloudflare without waking the house), and if nothing at all comes back we drop it and connect again.
+function netCheck() { if (NET.ws?.readyState === 1 && !NET.due) { NET.due = Date.now() + 6000; NET.ws.send('ping'); } }
+function netRetry() {
+  clearTimeout(NET.timer); if (NET.ever) toast('Connection lost — reconnecting…', null, 60000);
+  NET.timer = setTimeout(connect, Math.min(10000, 1000 * NET.tries));
+}
+function netDrop() {                                                      // don't wait for a dead connection to close: that can take minutes
+  const ws = NET.ws; if (!ws) return; NET.ws = null; ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch {}
+  NET.due = 0; NET.on = false; updateHud(); if (!NET.stop) { NET.tries++; netRetry(); }
+}
+function netWake() {                                                      // back in front, or the network is back
+  if (NET.stop || !NET.ws && !NET.ever) return;
+  if (!NET.ws || NET.ws.readyState > 1) connect(); else if (NET.ws.readyState === 1) { NET.due = 0; netCheck(); } else NET.due = Date.now() + 15000;
+}
+let netBeat = Date.now();
+setInterval(() => {
+  const now = Date.now(), slept = now - netBeat > 3000; netBeat = now;
+  if (document.hidden || NET.stop || !NET.ws) return;
+  if (slept && NET.due) NET.due = now + 5000;                             // the page was busy or asleep: the answer may be waiting in the queue
+  else if (NET.due && now > NET.due) netDrop(); else if (now - NET.heard > 25000) netCheck();
+}, 1000);
 function netTick(t) {
   const P = me(); if (!P || t - NET.lastSend < 0.1) return;
   const p = P.root.position, moving = P.manual || P.path.length > 0;
@@ -3328,27 +3392,27 @@ function netTick(t) {
   NET.lastSig = sig; NET.lastSend = t; netSend({ t: 'pos', p: pos });
 }
 function connect() {
-  if (NET.stop) return;
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${S.code}`);
-  NET.ws = ws; let opened = false;
+  if (NET.stop || NET.ws && NET.ws.readyState < 2) return;                 // never two at once: the older one would be told "opened on another device"
+  clearTimeout(NET.timer);
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${S.code}?tab=${NET.tab}&n=${++NET.no}`);
+  NET.ws = ws; NET.heard = Date.now(); NET.due = NET.heard + 15000; let opened = false;      // nothing within 15 s: try again
   ws.onopen = () => { opened = true; NET.tries = 0; };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } try { onNet(m); } catch (err) { console.error(err); } };
+  ws.onmessage = (e) => { NET.heard = Date.now(); NET.due = 0; if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch { return; } try { onNet(m); } catch (err) { console.error(err); } };
   ws.onclose = (e) => {
     if (NET.ws !== ws) return;
-    NET.on = false; updateHud();
+    NET.due = 0; NET.on = false; updateHud();
     if (NET.stop) return;
     if (e.code === 4000) { NET.stop = true; ui.gate({ message: 'You opened this house in another tab or device. Close this one, or reload to play here.', reload: true }); return; }
     if (e.code === 4001) { NET.stop = true; ui.gate({ message: 'The host removed you from this house.', home: true }); return; }
     if (e.code === 4003) return;
     if (!opened && !NET.ever) { checkGate(); return; }
-    NET.tries++; toast('Connection lost — reconnecting…');
-    setTimeout(connect, Math.min(10000, 1000 * NET.tries));
+    NET.tries++; netRetry();
   };
 }
 function onNet(m) {
   switch (m.t) {
     case 'welcome': {
-      const first = !NET.ever; NET.ever = true; NET.on = true;
+      const first = !NET.ever; NET.ever = true; NET.on = true; NET.lastSig = '';      // and say again where we are
       if (m.now) serverAhead = m.now - Date.now();
       S.me = m.you; mySlot = m.you.slot; S.room = m.room; HOUSE_NAME = m.room.title;
       S.members = new Map(m.members.map(x => [x.slot, x]));
@@ -3374,7 +3438,8 @@ function onNet(m) {
       else if (m.back && x.slot !== mySlot) { toast(`👋 ${x.name} is online now`); chime(); }
       break;
     }
-    case 'offline': { const x = S.members.get(m.slot); if (x) { x.online = false; const c = bySlot.get(m.slot); if (c) c.net = null; ui.renderMembers(); } break; }
+    case 'offline': { const x = S.members.get(m.slot); if (x) { x.online = false; x.seen = m.seen; const c = bySlot.get(m.slot); if (c) c.net = null; ui.renderMembers(); } break; }
+    case 'lastSeen': { S.room.lastSeen = m.on; for (const x of S.members.values()) x.seen = m.seen[x.slot]; ui.renderMembers(); if (memberOf(mySlot)?.admin) toast(m.on ? 'Everyone can now see when people were last here' : 'Last seen is hidden again'); break; }
     case 'gone': { const x = S.members.get(m.slot); S.members.delete(m.slot); syncMembers(); if (x) toast(`${x.name} left the house`); break; }
     case 'pos': { const c = bySlot.get(m.slot); if (c) c.net = m.p; const x = S.members.get(m.slot); if (x && !x.online) { x.online = true; ui.renderMembers(); } break; }
     case 'say': { const c = bySlot.get(m.slot); if (c) { if (m.jump) jump(c); say(c, m.text, 2600, true); } break; }
@@ -3390,6 +3455,7 @@ function onNet(m) {
     case 'hand': games.onHand(m); break;
     case 'live': games.onLive(m); break;
     case 'extra': games.onExtra(m); break;
+    case 'banter': games.onBanter(m); break;
     case 'call': if (started && !show && !creating && !games.playingAt()) games.onCall(m); break;
     case 'called': toast('Everybody who is online has been called 📣'); break;
     case 'tableErr': games.onError(m); break;
@@ -3541,7 +3607,7 @@ setInterval(() => { if (S.room) tvLines = tvText(); }, 60000);
 // ───────────────────────── the DOM panels (ui.js) ─────────────────────────
 const ui = createUI({
   S, C, send: netSend, toast, esc, blip, chime, dateText,
-  me: () => me(), nameOf,
+  me: () => me(), nameOf, now: () => Date.now() + serverAhead,
   preview: previewChar, styleFace, creatorDone: finishCreator,
   beginDrop, cancelDrop,
   isPlacing: () => placing,
@@ -3570,7 +3636,7 @@ const games = createGames({
   say: (slot, text) => { const c = bySlot.get(slot); if (c) say(c, text, 2200, true); },
   atTable: (id) => atTable() === id, face: faceOf, look: (slot) => { const m = S.members.get(slot); return m ? lookOf(m) : null; }, touch: TOUCH, invite, join: joinGame, television: () => loungeUI.tv(),
   sound: { on: () => !muted, hz: NOTE_HZ, carols: () => CAROLS.filter(Boolean), tone: (f, wait, dur, type, gain) => { if (!muted) tone(f, ac().currentTime + wait, dur, type, gain); }, ctx: ac },
-  stage: { load: async () => { STAGE ||= (await import('./stage.js?v=24')).createStage({ renderer, environment: scene.environment, makeChar, lite: LOWEND, reduced: REDUCED, music: (on) => { perf.calmUntil = performance.now() + 5000; if (on) resize(); else { ui.closeDrawer(); loungeUI.close(); } } }); }, open: (...a) => STAGE.open(...a) },
+  stage: { load: async () => { STAGE ||= (await import('./stage.js?v=25')).createStage({ renderer, environment: scene.environment, makeChar, lite: LOWEND, reduced: REDUCED, music: (on) => { perf.calmUntil = performance.now() + 5000; if (on) resize(); else { ui.closeDrawer(); loungeUI.close(); } } }); }, open: (...a) => STAGE.open(...a) },
   standUp: () => { const P = me(); if (P && P.mode === 'sit') standUp(P); else games.getUp(); },
   onOpen: (open) => { document.body.classList.toggle('game-open', open); if (!show && !creating) zoomTo(rpgZoom() * (open && atTable() ? (innerWidth < 640 ? 1.15 : 1.7) : 1), 0.8); },
   begins: () => { ui.closeDrawer(); loungeUI.close(); },
@@ -3585,13 +3651,13 @@ const games = createGames({
 const liftNo = $('#liftAt');
 function goFloor(n) {                                       // makes floor n the world on this screen; builds it the first time
   if (!n) { leaveAt(0); return Promise.resolve(); }
-  return (TOWER.api ? Promise.resolve() : import('./tower.js?v=24').then(m => { TOWER.api ||= m.createTower({ C, environment: scene.environment, lite: LOWEND }); })).then(() => {
+  return (TOWER.api ? Promise.resolve() : import('./tower.js?v=25').then(m => { TOWER.api ||= m.createTower({ C, environment: scene.environment, lite: LOWEND }); })).then(() => {
     const fresh = !TOWER.api.has(n), f = TOWER.api.floor(n); if (fresh) furnish(f); leaveAt(n, f);
   });
 }
 // the best builds from Build It Together hang in the Art Studio. The painter comes with the game, so it is only loaded when somebody goes there
 let mini = null;
-async function setGallery(list) { if (list) S.gallery = list; const f = TOWER.api?.has(3) && TOWER.api.floor(3); if (!f) return; try { mini ||= (await import('./play/build.js?v=24')).mini; } catch { return; } f.setGallery(S.gallery || [], mini); loungeUI.refresh(); }
+async function setGallery(list) { if (list) S.gallery = list; const f = TOWER.api?.has(3) && TOWER.api.floor(3); if (!f) return; try { mini ||= (await import('./play/build.js?v=25')).mini; } catch { return; } f.setGallery(S.gallery || [], mini); loungeUI.refresh(); }
 function furnish(f) {                                       // things you can walk up to on a new floor: the game stands and its lift
   f.art.forEach((o, i) => { const id = 'gallery' + i, at = (a, b) => (i ? [b, a] : [a, b]); spotDefs[id] = { id, group: o, L: f.L, extra: true, stand: at(-5.35, 2.25), look: i ? [2.25, 2, -6.3] : [-6.3, 2, 2.25], marker: i ? [2.25, 3.15, -5.9] : [-5.9, 3.15, 2.25], area: i ? [1.2, 3.3, -6.2, -5.7] : [-6.2, -5.7, 1.2, 3.3], action: 'Look at the gallery', use: () => loungeUI.gallery() }; o.userData.spot = id; pickables.push(o); spotIds.push(id); addMarker(id, f.scene); });
   if (f.art.length) setGallery();
@@ -3628,10 +3694,10 @@ async function rideTo(n, kept = false) {                     // kept = you are g
   if (P.mode === 'sit') standUp(P); P.path = []; P.onArrive = null; loungeUI.close(); if (games.isOpen()) games.hide(); ui.closeAll(); if (dialogOpen()) { cardClose = null; hideCard(); }
   busy = true; let ok = true; const roofLine = C.floors[8].plain ||= C.floors[8].line; C.floors[8].line = newYear.tonight() ? 'Countdown and fireworks at midnight!' : roofLine;
   try {
-    await lift.ride(TOWER.at, n, async () => { await goFloor(n); stepOut(n); renderer.compile(sceneNow(), camera); renderer.render(sceneNow(), camera); });
+    await lift.ride(TOWER.at, n, async () => { if (show) return; await goFloor(n); if (show) return comeHome(); stepOut(n); renderer.compile(sceneNow(), camera); renderer.render(sceneNow(), camera); });
     const door = TOWER.place ? TOWER.place.portal : PLAZA.portal; door.needle(n); door.open(1); setTimeout(() => door.open(0), 1700);
   } catch (e) { ok = false; toast('That floor did not load. Check your internet and try again.'); }
-  busy = false; perf.calmUntil = performance.now() + 4000; zoomTo(rpgZoom(), 0.6); return ok;
+  perf.calmUntil = performance.now() + 4000; if (show) return false; busy = false; zoomTo(rpgZoom(), 0.6); return ok;
 }
 function comeHome() {                                       // the big moments happen in the house: everybody who is up in the tower comes down
   lift.close(); loungeUI.close(); if (me()?.mode === 'sit') standUp(me()); games.endPlay(); games.hide();       // also out of a game that fills the screen, or the show would run behind it
@@ -3787,7 +3853,10 @@ function startGame() {
 ui0.hint.innerHTML = TOUCH ? 'Joystick to walk · tap things · ✋ to use · tap a friend outside for a ❄️' : 'WASD to walk · <b>E</b> to use things · <b>C</b> chat · <b>F</b> snowball · <b>G</b> dance · walk to the ✨ sparkles';
 ui0.promptKey.textContent = TOUCH ? '✋' : 'E';
 camera.zoom = innerWidth < 640 ? 1.0 : 0.95; camera.updateProjectionMatrix();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && NET.ever && (!NET.ws || NET.ws.readyState > 1) && !NET.stop) connect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) netWake(); });
+addEventListener('online', () => { if (NET.ws?.readyState === 0) netDrop(); netWake(); });      // (one that was still connecting was on the old network)
+addEventListener('offline', netDrop);
+addEventListener('pageshow', (e) => { if (e.persisted) netWake(); });
 if (S.code) checkGate(); else ui.gate({ message: 'This link is missing the house code.', home: true });
 
 // ───────────────────────── loop ─────────────────────────
@@ -3961,13 +4030,27 @@ function sunOver(camp) { if (camp === sunAway) return; sunAway = camp; const x =
 
 let lazy = 0;
 let oddShadow = false, promptHalf = 0;                                         // half the width of the action button, measured when its text changes
+// One mistake in one frame must never stop the picture for good: the next frame is asked for first, each mistake is reported once
+const seenErrors = new Set(); let stageFails = 0;
 function tick() {
+  requestAnimationFrame(tick);
+  const inStage = !!STAGE?.on();
+  try { drawFrame(); stageFails = 0; }
+  catch (e) {
+    const what = String(e?.message || e); if (!seenErrors.has(what)) { seenErrors.add(what); console.error(e); }
+    try {
+      if (!inStage) renderer.render(sceneNow(), camera);       // at least show where everybody is
+      else if (++stageFails >= 30) { stageFails = 0; const P = me(); if (P?.mode === 'sit') standUp(P); else games.getUp(); toast('Sorry, that game got stuck, so you left it.'); }
+    } catch (again) { if (!seenErrors.has('again')) { seenErrors.add('again'); console.error(again); } }
+  }
+}
+function drawFrame() {
   if (STAGE?.on()) {                                         // an action game has the whole screen: the house stands still
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, st = STAGE.frame(dt, t); watchSpeed(t); updateMusic(dt); updateWaterSound(dt);
-    if (st) { renderer.toneMappingExposure = 1; if (faces.wait.size) takePortrait(); renderer.render(st.scene, st.camera); } requestAnimationFrame(tick); return;
+    if (st) { renderer.toneMappingExposure = 1; if (faces.wait.size) takePortrait(); renderer.render(st.scene, st.camera); } return;
   }
   // a game that covers nearly the whole phone doesn't need 60 pictures a second behind it: that saves battery
-  if (games.isTall() && Math.min(innerWidth, innerHeight) < 640 && (lazy = (lazy + 1) % 5)) { requestAnimationFrame(tick); perf.calmUntil = performance.now() + 3000; return; }
+  if (games.isTall() && Math.min(innerWidth, innerHeight) < 640 && (lazy = (lazy + 1) % 5)) { perf.calmUntil = performance.now() + 3000; return; }
   if (faces.wait.size) takePortrait();
   const dt = Math.min(clock.getDelta(), 0.1), t = clock.elapsedTime;   // up to 0.1 s per frame so slow phones don't run in slow motion
   watchSpeed(t);
@@ -3980,6 +4063,7 @@ function tick() {
   if (viewShift || shiftTo || viewShiftX || shiftXTo) frustum();
   drivePlayer(dt);
   const P = me();
+  notStuck(dt); keepZoom(P);
   for (const c of chars) {
     if (c !== P && !show) remoteBrain(c, dt);
     if (c === P && creating) c.goalYaw = camYaw() + Math.sin(t * 0.7) * 1.1;      // turning left and right in front of you, like in a mirror
@@ -4064,7 +4148,7 @@ function tick() {
   const gazing = !!stars?.on();
   if (gazing) { const st = stars.frame(dt, t); renderer.toneMappingExposure = 1; renderer.render(st.scene, st.camera); } else renderer.render(sceneNow(), camera);
   renderer.shadowMap.autoUpdate = true; if (!gazing) renderBloom(dt);
-  if (photoReq) { const r = photoReq; photoReq = null; if (r.shoot) r.shoot(); const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r(c); }
+  if (photoReq) { const r = photoReq; photoReq = null; const c = document.createElement('canvas'); try { r.shoot?.(); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); } finally { r(c); } }
 
   // floating UI: name tags, speech bubbles, the use prompt
   const placed = [];
@@ -4097,10 +4181,10 @@ function tick() {
     const px = Math.max(promptHalf + 8, Math.min(innerWidth - promptHalf - 8, x));                    // the whole button stays on the screen
     ui0.prompt.style.transform = `translate(${px.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   } else ui0.prompt.classList.add('hidden');
-  requestAnimationFrame(tick);
 }
 document.fonts?.ready.then(() => drawTV(0));
 if (quality) { applyQuality(); if (quality >= 2) snowLite(); }
+addEventListener('resize', turned);
 tick();
 window.__house = { get quality() { return quality; }, S, chars, bySlot, spotDefs, visit, playReveal, announceDraw, heightAt, findPath, me, get near() { return near; },
   // for screenshots in tests: look at a point (null = follow me again), and put my character somewhere

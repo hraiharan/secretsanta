@@ -4,11 +4,11 @@
 // This file builds what all floors share, like a cut-open model: the slab on its steel beams, two walls with deep windows, the lift,
 // the tables and the signs. What is different on every floor is in floors.js, the building parts are in arch.js.
 import * as THREE from 'three';
-import { batch, liftPortal, addSkin } from './kit3d.js?v=24';
-import { skins } from './surfaces.js?v=24';
-import { TOYS } from './toys.js?v=24';
-import { FLOORS, FELT, HALF, WALL } from './floors.js?v=24';
-import { wall, wallEdges, lit, steelWindow, softShadows, tone, STEEL, STEEL2, BRASS, SNOW, CREAM, WALNUT, WARM } from './arch.js?v=24';
+import { batch, liftPortal, addSkin } from './kit3d.js?v=25';
+import { skins } from './surfaces.js?v=25';
+import { TOYS } from './toys.js?v=25';
+import { FLOORS, FELT, HALF, WALL } from './floors.js?v=25';
+import { wall, wallEdges, lit, steelWindow, softShadows, tone, STEEL, STEEL2, BRASS, SNOW, CREAM, WALNUT, WARM } from './arch.js?v=25';
 
 const CUT = -9.75, TAU = Math.PI * 2, R2 = Math.SQRT2, INK = '#23243a', TH = 0.24;
 export { HALF };

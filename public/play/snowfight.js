@@ -1,8 +1,8 @@
 // Snowball Showdown on the phone: a snowy yard full of little forts. Run with one thumb, throw with the other; the throw finds the
 // person you are looking at. Whoever is hit reports it from their own phone, so what you see on your screen is what counts.
-import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=24';
-import { solid, snowballs, aim } from './action.js?v=24';
-import { el } from './kit.js?v=24';
+import { THREE, batch, label, mat, clamp, lerp } from '../stage.js?v=25';
+import { solid, snowballs, aim } from './action.js?v=25';
+import { el } from './kit.js?v=25';
 import { yard, start, R, STAY } from '../shared/snowfight.js';
 import { dice } from '../shared/dice.js';
 export const stage = true;

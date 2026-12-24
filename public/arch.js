@@ -2,7 +2,7 @@
 // Every function puts parts into a batch (kit3d.js). Unless it says otherwise, a part stands on y = 0, is centred on x = 0 and looks
 // towards +z, so it can go anywhere with b.at(x, y, z, turn, () => part(b, …)).
 import * as THREE from 'three';
-import { addSkin, hasSkin } from './kit3d.js?v=24';
+import { addSkin, hasSkin } from './kit3d.js?v=25';
 
 const Q = Math.PI / 2, TAU = Math.PI * 2, mix = (a, b, k) => a + (b - a) * k, sat = (v) => Math.max(0, Math.min(1, v));
 export const STEEL = '#1c1d21', STEEL2 = '#303238', BRASS = '#d8a04a', CEDAR = '#b2723e', OAK = '#d6ae80', WALNUT = '#6f4329', EBONY = '#33241c', SNOW = '#f7fbff', CREAM = '#fff3df', WARM = '#ffdca4';

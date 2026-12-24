@@ -21,9 +21,21 @@ ground floor and eight floors of games above it. The **lift** (the round button 
 | 7 Team Floor | Christmas Kitchen (2-6), Snowman Rescue (2-8), Bomb Squad (2-4), Tower Defense (2-4) |
 | 8 Rooftop Classics | Snakes & Ladders (2-4), Tic-Tac-Toe (2-8) |
 
+**Vetti Pechu:** the yellow 😜 button in a game opens a chat of its own for the people in that round, with funny ready-made lines (many in
+Tamil slang, with a small translation). Nobody else in the house sees it, and the next round starts with an empty one.
+
 **Coins:** everybody starts with 5. A finished game gives 2, winning gives 10. Tap your coins to spend them in the little shop
-(cocoa for everyone, fireworks, a golden name, a stardust trail, a pet penguin), or throw one into the fountain for good luck:
-your next win then pays double.
+(cocoa for everyone, fireworks, a golden name, a stardust trail, a pet penguin, three special moves, things for your corner), or
+throw one into the fountain for good luck: your next win then pays double.
+
+**The bonfire camp** is in the snow next to the fountain. Everybody has a corner there with a bench and their name on it. A rug,
+fairy lights and a little tree come from the shop, in four colours each.
+
+**Moves:** the dancer button (or G) opens wave, clap, cheer and dance, plus the special moves you bought. People who dance at the
+same time dance to the same beat.
+
+**New Year's Eve:** a clock on the rooftop (floor 8) counts down, and at midnight in the host's time zone there are three minutes of
+fireworks. Put `?newyear=40` behind the link of a house to see it 40 seconds from now, only on your own screen.
 
 The birthday game this came from is kept in `versions/birthday-final/`.
 
@@ -38,21 +50,31 @@ The birthday game this came from is kept in `versions/birthday-final/`.
   that person is offline). In the action games a phone moves its own player and sends the position as a small fast message;
   the house checks what matters (hits, goals, points). Code that phones and server share is in `public/shared/`.
 - **A new game** needs `src/games/ID.js` (rules), `public/play/ID.js` (screen), `test/play/ID.mjs` (checks and a simulated
-  player), one line in `src/games/tables.js` and an entry in `public/content.js`. Its files only load when somebody opens it.
+  player), one line in `src/games/tables.js`, an entry in `public/content.js` and two or three lines for the talk in `public/shared/banter.js`. Its files only load when somebody opens it.
 - **The buildings** are made in code, without model files. `public/arch.js` has the parts (steel frames, glass, sofas, lamps, plants),
   `surfaces.js` paints the wood, stone and fabric, and `kit3d.js` joins hundreds of parts into a few big ones so that phones
   can draw them quickly. Use these parts for anything new, so it matches the main house.
 - **UserDir** (`src/user-dir.js`), one per Google user: their list of houses and their saved character.
 - **The draw** (`src/draw.js`) shuffles everyone into one big circle, so nobody gets themselves and there are no
   two-person swaps.
+- **Last seen**: off in a new house. The host can switch it on under 🏠 → Host controls; then everyone sees when people who
+  are offline were last here. While it is off, the server sends no times to anyone.
 - **Sign-in**: Google for hosts (and anyone else who wants it). Guests use the invite link plus a name and a 4-digit PIN.
   The PIN is how they get back into their own seat after the 20-day cookie runs out. The cookie is signed with
   `SESSION_SECRET`.
+- **A forgotten PIN**: the host presses **New PIN** next to a guest in the house panel and passes it on. It works once, then
+  the guest chooses their own. The others see that the host did this.
+- **Deleting a house**: the host presses **Delete** next to it on the home page and confirms. Everything in it is gone for good,
+  everybody inside is told, and the invite link stops working.
+- **A shared link** shows a picture (`public/invite.jpg`), the name of the house, the budget and the day. The Worker writes these
+  into the page (`preview` in `src/worker.js`).
+- **The "How it works" film** (`public/how-it-works.mp4`) is on the home page, on the sign-in screen and in the house panel. The
+  Worker sends it in pieces, because iPhones only play a film that comes like that.
 
 | Page | File |
 |---|---|
 | Home: sign in, your houses, build a house | `public/index.html`, `home.js`, `home.css` |
-| The house game | `public/house.html`, `house.js` (3D + game), `ui.js` (panels), `people.js` (the characters in five styles: Storybook, Anime, Clay film, Folded paper, Knitted doll), `plaza.js` (fountain), `annex.js` (the common room building and the games tower, seen from the garden), `lounge.js` and `tv.js` (inside the common room), `stargaze.js` and `aurora.js` (the star deck next to the upstairs terrace, its night sky and the northern lights), `tower.js`, `floors.js` and `lift.js` (the eight floors), `arch.js`, `surfaces.js` and `kit3d.js` (the building kit), `games.js` (game panel), `stage.js` (engine for the 3D games), `play/` (one screen per game), `house.css`, `content.js` (text + characters) |
+| The house game | `public/house.html`, `house.js` (3D + game), `ui.js` (panels), `people.js` (the characters in five styles: Storybook, Anime, Clay film, Folded paper, Knitted doll), `moves.js` (waving and dancing), `plaza.js` (fountain), `camp.js` (the bonfire and everybody's corner), `newyear.js` (the rooftop clock, the countdown and the fireworks), `annex.js` (the common room building and the games tower, seen from the garden), `lounge.js` and `tv.js` (inside the common room), `stargaze.js` and `aurora.js` (the star deck next to the upstairs terrace, its night sky and the northern lights), `tower.js`, `floors.js` and `lift.js` (the eight floors), `arch.js`, `surfaces.js` and `kit3d.js` (the building kit), `games.js` (game panel), `stage.js` (engine for the 3D games), `play/` (one screen per game), `house.css`, `content.js` (text + characters) |
 
 ## Run it on your computer
 Needs [Node.js](https://nodejs.org) 20 or newer and an internet connection (Three.js and fonts load from a CDN).
@@ -69,7 +91,7 @@ The first run makes `.dev.vars` (never commit it). It holds a random `SESSION_SE
 "Local test sign-in" so you can be the host without Google. To test as several people, use private windows, other
 browsers, or phones on the same Wi-Fi.
 
-    npm test             # the draw and game rules tests, plus the full protocol test (needs npm run dev running)
+    npm test             # the draw and game rules tests, plus the tests that talk to a running server (needs npm run dev running)
 
 ## Put it online (one time)
 1. `npx wrangler login` opens a browser to sign in to Cloudflare (free account is fine).

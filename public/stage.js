@@ -3,9 +3,9 @@
 // sparks and splashes, sounds, and the line to the other phones. One game = one file in play/ with "export const stage = true".
 //   export default (st, ctx) => ({ update(g, pub), frame(dt, t), live(p, a), stop() })      (st = the engine below, ctx = the game panel's helpers)
 import * as THREE from 'three';
-import { el } from './ui.js?v=24';
-import { batch, bakeChar, label, dispose, SOLID, GLOW } from './kit3d.js?v=24';
-import { fill, part, rank, signed } from './play/kit.js?v=24';
+import { el } from './ui.js?v=25';
+import { batch, bakeChar, label, dispose, SOLID, GLOW } from './kit3d.js?v=25';
+import { fill, part, rank, signed } from './play/kit.js?v=25';
 
 export { THREE, batch, label, dispose, SOLID, GLOW };
 // The house lights its rooms with soft reflections all around. In an action game that washes the colours out, so there it is only a little of it.

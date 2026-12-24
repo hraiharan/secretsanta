@@ -13,7 +13,7 @@ import * as traitor from '../src/games/traitor.js';
 import * as undercover from '../src/games/undercover.js';
 import * as ttt from '../src/games/ttt.js';
 import * as kitchen from '../src/games/kitchen.js';
-import { cook, pickOf } from './bots.mjs';
+import { pickOf, bots, live } from './bots.mjs';
 let checks = 0; const ok = (c, m) => { assert.ok(c, m); checks++; };
 const dice = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const cards = (s) => s.hands.flat().length + s.draw.length + s.pile.length + 1;
@@ -58,13 +58,6 @@ const cards = (s) => s.hands.flat().length + s.draw.length + s.pile.length + 1;
   r.men[0] = [54, -1, -1, -1]; race.act(r, 0, { k: 'roll' }, roll(5)); ok(r.men[0][0] === 54, 'exact roll to get home');
 }
 // ── whole games at a table, with bots, shouts, time-outs and people leaving
-const bots = {
-  cards: (v, r) => (v.hand.length === 2 && !v.called[v.me] && r() < 0.6 ? { k: 'jingle' } : v.can.length ? { k: 'play', card: v.can[Math.floor(r() * v.can.length)], color: 'rgyb'[Math.floor(r() * 4)] } : { k: 'draw' }),
-  bluff: (v, r) => { if (v.done !== null) return r() < 0.5 ? { k: 'ok' } : { k: 'bluff' }; if (v.last && r() < 0.25) return { k: 'bluff' }; const t = v.hand.filter(c => c % 13 === v.rank); return { k: 'play', cards: t.length ? t.slice(0, 4) : [v.hand[Math.floor(r() * v.hand.length)]] }; },
-  memory: (v, r) => { const free = v.cards.map((c, i) => (v.owner[i] < 0 && (v.open.length === 2 || !v.open.includes(i)) ? i : -1)).filter(i => i >= 0); return { k: 'flip', i: free[Math.floor(r() * free.length)] }; },
-  race: (v, r) => (v.moves.length ? { k: 'move', i: v.moves[Math.floor(r() * v.moves.length)] } : { k: 'roll' }),
-  ladders: () => ({ k: 'roll' }),
-};
 const only = process.argv.slice(2), ids = Object.keys(T.GAMES).filter(i => !only.length || only.includes(i)), stats = {};
 for (const id of ids.filter(i => !T.GAMES[i].live)) for (let seed = 1; seed <= 60; seed++) {
   const G = T.GAMES[id], rng = dice(seed * 77), n = G.min + seed % (G.max - G.min + 1), t0 = T.newTable(id); let t = t0;
@@ -92,26 +85,6 @@ if (stats.ladders) { const avg = stats.ladders.reduce((a, b) => a + b, 0) / stat
 
 // ── live games: everybody acts whenever they like, phones drop out and come back, somebody leaves for good, and the clock keeps going.
 // Each bot gets only its own view and returns a move, or nothing. secret(pub JSON, state) checks that the public view gives nothing away.
-const live = {
-  quiz: { bot: (v, r, now) => (v.phase === 'ask' && now >= v.from && v.mine === null && r() < 0.15 ? { k: 'a', i: Math.floor(r() * 4) } : null), secret: (p, s) => s.phase !== 'ask' || !p.includes('"right"'), minutes: 5 },
-  sketch: { bot: (v, r) => (v.words && r() < 0.2 ? { k: 'pick', i: 1 } : v.phase === 'draw' && v.by !== v.me && !v.got[v.me] && r() < 0.03 ? { k: 'guess', t: r() < 0.3 ? live.sketch.word : 'no idea' } : null),
-    peek: (s) => { live.sketch.word = s.word; }, secret: (p, s) => s.phase !== 'draw' || !p.includes(`"${s.word}"`), minutes: 13 },
-  undercover: { bot: (v, r) => (v.dead[v.me] ? null : r() < 0.02 ? { k: 'say', t: 'hmm' } : v.phase === 'clue' && v.myClue === null && r() < 0.1 ? { k: 'clue', t: 'zz' + v.me } : v.phase === 'vote' && v.myVote === null && r() < 0.1 ? { k: 'vote', v: pickOf([-1, ...v.dead.map((d, i) => (d || v.out[i] || i === v.me ? null : i)).filter(i => i !== null)], r) } : null),
-    secret: (p, s) => !!s.over || !(p.includes('"pair"') || p.includes('"odd":[') || p.includes('"word"')), minutes: 9 },
-  traitor: { bot: (v, r) => {
-    if (v.dead[v.me]) return null; const up = v.dead.map((d, i) => (d || v.out[i] ? null : i)).filter(i => i !== null);
-    if (v.phase === 'team' && v.cap === v.me && r() < 0.1) return { k: 'team', who: up.sort(() => r() - 0.5).slice(0, v.need) };
-    if (v.phase === 'job' && v.team.includes(v.me) && v.myJob === null && r() < 0.15) return { k: 'job', bad: v.traitor && r() < 0.8 };
-    return v.phase === 'vote' && v.myVote === null && r() < 0.1 ? { k: 'vote', v: pickOf([-1, ...up.filter(i => i !== v.me)], r) } : null;
-  }, secret: (p, s) => !!s.over || !(p.includes('"bad":[') || p.includes('"traitor":')), minutes: 14 },
-  ttt: { bot: (v, r) => { const m = v.matches.find(x => x.won === null && x.ab[x.turn] === v.me); if (!m || m.again || v.phase !== 'play' || r() < 0.6) return null; return { k: 'mark', i: pickOf(m.board.map((c, i) => (c === null || i === m.gone ? i : -1)).filter(i => i >= 0), r) }; }, minutes: 8 },
-  kitchen: { bot: (v, r, now) => { if (now < v.t0 || r() > 0.22) return null; const i = cook(v, r, now); return i === null ? null : { k: 'use', i }; }, soft: true, minutes: 4 },
-  chairs: { bot: (v, r) => { const free = v.seat.map((x, i) => (x === null ? i : -1)).filter(i => i >= 0); return v.phase === 'grab' && v.up[v.me] && !v.seat.includes(v.me) && free.length && r() < 0.25 ? { k: 'sit', i: pickOf(free, r) } : null; },
-    secret: (p, s) => s.phase !== 'walk' || !(p.replace(/"now":\d+/, '').includes(String(Math.floor(s.stop))) || p.includes('"stop":') || p.includes('"trick":') || !p.includes('"ms":0')), minutes: 4.5 },
-  snowfight: { bot: (v, r, now) => (now < v.t0 || r() > 0.12 ? null : r() < 0.1 ? { k: 'gift', i: Math.floor(r() * 24) } : { k: 'hit', by: Math.floor(r() * v.hp.length), big: r() < 0.1 }), minutes: 2.8 },
-  wacky: { bot: (v, r, now) => (v.phase === 'run' && now > v.t0 && v.fin[v.me] === null ? (r() < 0.004 ? { k: 'fin' } : r() < 0.01 ? { k: 'door', i: Math.floor(r() * 30) } : null) : null), minutes: 6.5 },
-  lava: { bot: (v, r, now) => (v.phase === 'run' && now > v.t0 && v.fell[v.me] === null ? (r() < 0.004 ? { k: 'fell' } : r() < 0.02 ? { k: 'gift', i: Math.floor(r() * 6) } : null) : null), minutes: 6 },
-};
 for (const id of ids) if (T.GAMES[id].live && !live[id]) { const m = await import(`./play/${id}.mjs`); live[id] = m.default; m.checks?.({ ok, dice }); }
 const minutes = {};
 function playLive(id, seed, { idle = false } = {}) {

@@ -2,10 +2,10 @@
 // tower.js puts the shell round it (slab, lift, tables, signs). Walls: L is the one on the left of the screen, R the one on the right;
 // on both of them you give the distance along the room (the same x or z as on the floor), and things look into the room.
 import * as THREE from 'three';
-import { skins } from './surfaces.js?v=24';
-import { addSkin, hasSkin } from './kit3d.js?v=24';
-import { gift, snowman, ring } from './toys.js?v=24';
-import * as A from './arch.js?v=24';
+import { skins } from './surfaces.js?v=25';
+import { addSkin, hasSkin } from './kit3d.js?v=25';
+import { gift, snowman, ring } from './toys.js?v=25';
+import * as A from './arch.js?v=25';
 if (!hasSkin('steam')) addSkin('steam', new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false }), { tile: 0 });
 if (!hasSkin('amber')) addSkin('amber', new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.4, roughness: 0.05, emissive: '#ffb43c', emissiveIntensity: 0.55, depthWrite: false }), { tile: 0 });     // glass with a warm light in it
 const { STEEL, STEEL2, BRASS, CEDAR, OAK, WALNUT, EBONY, SNOW, CREAM, WARM, tone, dice, rgb, strip, herringbone } = A, Q = Math.PI / 2, TAU = Math.PI * 2, INK = '#23243a';

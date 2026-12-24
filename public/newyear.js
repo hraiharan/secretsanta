@@ -2,8 +2,8 @@
 // and three minutes of fireworks. Midnight is midnight where the house is (the host's time zone), so everybody counts down together.
 // ?newyear=40 in the link pretends that it is midnight in 40 seconds.
 import * as THREE from 'three';
-import { batch } from './kit3d.js?v=24';
-import { el } from './ui.js?v=24';
+import { batch } from './kit3d.js?v=25';
+import { el } from './ui.js?v=25';
 
 const DAY = 864e5, SHOW = 180, TOP = 3.25, LOW = 1.95;
 const CLOCK_AT = [0.14, 0.14];                                     // on the deck between the two tables (floors.js keeps this spot free)

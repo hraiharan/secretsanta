@@ -1,5 +1,5 @@
 // What several action games share: snowballs that fly, shoving, and things you bump into.
-import { THREE, mat, clamp } from '../stage.js?v=24';
+import { THREE, mat, clamp } from '../stage.js?v=25';
 
 // walls and posts. list: { x, z, r } (round) or { x, z, w, d, a } (a box w wide and d deep, turned by a). Gives back where somebody with radius R ends up
 export function solid(list, R = 0.34) {

@@ -13,6 +13,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { font-family: "Fredoka", system-ui, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+html { touch-action: pan-x pan-y; }   /* no pinch or double-tap zoom of the page: over the house you could not pinch back out. Panels still scroll */
 button, input, textarea, select, a { touch-action: manipulation; }
 #bgDay, #bgNight, #bgEve { position: fixed; inset: 0; z-index: -1; transition: opacity .3s; }
 #bgDay { background: radial-gradient(120% 90% at 50% 40%, #f7fbff 0%, #dfeaf3 55%, #c8d8e6 100%); }
@@ -254,6 +255,11 @@ video.film { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 1
 .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .settings label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .settings button { grid-column: 1 / -1; justify-self: start; }
+.switch { display: flex; align-items: center; gap: 14px; min-height: 48px; margin-top: 14px; padding-top: 12px; border-top: 1.5px solid #f4dfb6; cursor: pointer; }
+.switch > span { flex: 1; min-width: 0; display: grid; gap: 2px; } .switch b { font-weight: 600; font-size: 15px; } .switch .small { margin: 0; }
+.switch input { appearance: none; flex: none; position: relative; width: 50px; height: 30px; margin: 0; padding: 0; border: 0; border-radius: 15px; background: #a89d8f; cursor: pointer; transition: background .18s; }
+.switch input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .18s; }
+.switch input:checked { background: var(--green); } .switch input:checked::after { transform: translateX(20px); }
 .row.me { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .mywish { padding: 14px; border-radius: 16px; background: #fdf0f0; border: 1.5px solid #f6d0d0; }
 .mywish h3 { margin-top: 0; }
@@ -417,7 +423,7 @@ body.game-open #hint { opacity: 0; }
 
 /* phones: one tidy top row, panels as bottom sheets that sit above the keyboard */
 @media (pointer: coarse) {
-  input, textarea, select { font-size: 16px; }   /* stops iPhone zooming in when you tap a box */
+  input, textarea, select { font-size: 16px !important; }   /* stops iPhone zooming in when you tap a box (also the boxes with their own size) */
   button.icon { width: 44px; height: 44px; }
 }
 @media (max-width: 640px) {

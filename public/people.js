@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { SOLID } from './kit3d.js?v=24';
+import { SOLID } from './kit3d.js?v=25';
 
 export const STYLES = ['story', 'anime', 'clay', 'paper', 'doll'];
 const Q = Math.PI / 2, V = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, k) => a + (b - a) * k, C = (c) => new THREE.Color(c);

@@ -1,7 +1,7 @@
 // Baron Humbug: the grumpy statue across the fountain from the common room, with an icicle crown, a huge moustache,
 // a candy-cane sceptre and one boot on somebody's present. Everyone who walks past is expected to hail him.
 import * as THREE from 'three';
-import { batch } from './kit3d.js?v=24';
+import { batch } from './kit3d.js?v=25';
 
 export const STATUE = { x: 5.35, z: 16, apron: 1.95, turn: -0.12 };      // turned so both the plaza and the camera see his face
 export const HAIL = 'All hail Baron Humbug!';

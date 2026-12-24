@@ -1,5 +1,5 @@
 // Tic-Tac-Toe Tournament on the phone: your own match big, the other matches of the round small.
-import { el, box, listed } from './kit.js?v=24';
+import { el, box, listed } from './kit.js?v=25';
 const NS = 'http://www.w3.org/2000/svg';
 // the marks: two crossed candy canes, and a wreath with a red bow
 function mark(kind) {

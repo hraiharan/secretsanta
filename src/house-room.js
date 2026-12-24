@@ -46,6 +46,7 @@ export function cleanSettings(s, old = {}) {
     exchangeAt: isoDate(s.exchangeAt ?? old.exchangeAt),
     revealAt: isoDate(s.revealAt ?? old.revealAt),
     tz: num(s.tz ?? old.tz, -840, 840, 0),   // the host's timezone offset (minutes, like Date#getTimezoneOffset)
+    lastSeen: (s.lastSeen ?? old.lastSeen) === true,   // may everybody see when people were last here? Off until the host switches it on
   };
 }
 // "2026-12-25T18:00" typed in the host's local time → epoch ms
@@ -58,6 +59,13 @@ export class HouseRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.build();
+    this.alarmAt = -1;       // when the alarm goes off (-1 = not looked up yet, 0 = none)
+    // A phone asks 'ping' when it has heard nothing for a while, to find out whether its connection still works. Cloudflare answers by itself, without waking the house.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  // The tables, and what is kept in memory. Runs when the house wakes up, and once more after it was deleted, so it is really empty then.
+  build() {
     for (const q of [
       'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)',
       'CREATE TABLE IF NOT EXISTS members (sub TEXT PRIMARY KEY, slot INTEGER, name TEXT, pic TEXT, kind TEXT, cfg TEXT, wish TEXT DEFAULT \'\', stars INTEGER DEFAULT 0, joined INTEGER, pos TEXT)',
@@ -79,11 +87,12 @@ export class HouseRoom extends DurableObject {
     this.pos = new Map();    // sub → last position (memory only, too chatty to store)
     this.rate = new Map();   // `${sub}:${kind}` → [tokens, last]
     this.tables = {};        // the game tables (loaded from storage when first needed)
+    this.fails = new Map();  // table id → how often in a row its clock step has thrown
     // Kept in memory so that walking and playing cost no database reads, and nothing is written twice. Storage is always written first.
     this.kv = new Map(this.rows('SELECT k, v FROM kv').map(r => [r.k, r.v]));
     this.slots = null;       // sub → house slot
     this.saving = new Map(); // table id → timer: a live game is saved every second or two, not on every move
-    this.alarmAt = -1;       // when the alarm goes off (-1 = not looked up yet, 0 = none)
+    this.eyes = null;        // who is watching which game on the television (see crowd)
   }
 
   // ───────── small storage helpers ─────────
@@ -117,15 +126,17 @@ export class HouseRoom extends DurableObject {
 
   roomInfo() {
     const s = this.settings();
-    return { code: this.get('code'), title: s.title, budget: s.budget, exchangeAt: s.exchangeAt, revealAt: s.revealAt, tz: s.tz || 0,
+    return { code: this.get('code'), title: s.title, budget: s.budget, exchangeAt: s.exchangeAt, revealAt: s.revealAt, tz: s.tz || 0, lastSeen: !!s.lastSeen,
       phase: this.phase(), draw: this.drawNo(), max: MAX_MEMBERS, host: this.get('ownerName'), gifts: this.giftCount() };
   }
   pub(m) {
     let cfg = null; try { cfg = JSON.parse(m.cfg || 'null'); } catch {}
     let pos = this.pos.get(m.sub) || null; if (!pos && m.pos) try { pos = JSON.parse(m.pos); } catch {}
     return { slot: m.slot, name: m.name, pic: m.pic || '', cfg, wish: m.wish || '', stars: m.stars || 0, coins: m.coins || 0, luck: m.luck ? 1 : 0, has: owns(m),
-      admin: m.sub === this.owner(), guest: m.kind === 'guest', online: this.online(m.sub), pos };
+      admin: m.sub === this.owner(), guest: m.kind === 'guest', online: this.online(m.sub), seen: this.seenOf(m), pos };
   }
+  // when somebody who is offline was last here. While the host has this switched off, the times never leave the server
+  seenOf(m) { return this.settings().lastSeen && m.seen && !this.online(m.sub) ? m.seen : undefined; }
 
   // ───────── sending ─────────
   send(ws, obj) { try { ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj)); } catch {} }
@@ -155,6 +166,18 @@ export class HouseRoom extends DurableObject {
     const r = this.roomInfo();
     return { ...r, count: this.one('SELECT COUNT(*) AS n FROM members').n };
   }
+  // The host deletes the house: everything in it goes for good, and everybody who is inside is told.
+  async destroy(sub) {
+    if (!this.owner()) return { error: 'That house does not exist.', status: 404 };
+    if (sub !== this.owner()) return { error: 'Only the host can delete this house.', status: 403 };
+    const code = this.get('code'), host = this.get('ownerName'), subs = new Set([sub, ...this.members().filter(m => m.kind !== 'guest').map(m => m.sub)]);
+    for (const timer of this.saving.values()) clearTimeout(timer);
+    await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll();
+    this.build(); this.alarmAt = 0;
+    for (const ws of this.ctx.getWebSockets()) { this.send(ws, { t: 'nohouse', text: `${host} deleted this house.` }); try { ws.close(4003, 'nohouse'); } catch {} }
+    await Promise.allSettled([...subs].map(s => this.env.USERS.get(this.env.USERS.idFromName(s)).removeRoom(code)));      // off everybody's list of houses
+    return { ok: true };
+  }
   async isMember(sub) { return !!this.member(sub); }
   // Guest sign-in: a new name claims a seat (lobby only); a known name needs its PIN. After the host has reset a PIN, the new one works
   // once: its owner has to choose their own (own) before they are let in. So the host can't quietly keep a key to somebody else's secrets.
@@ -170,7 +193,7 @@ export class HouseRoom extends DurableObject {
       if (await hashPin(pin, g.salt) !== g.hash) {
         const fails = g.fails + 1;
         this.sql.exec('UPDATE guests SET fails = ?, lock_until = ? WHERE lname = ?', fails >= 5 ? 0 : fails, fails >= 5 ? now + 10 * 60000 : 0, lname);
-        return { error: `“${g.name}” is already in this house and that PIN is not right. If that's not you, pick another name.${this.phase() === 'lobby' ? '' : ' Forgot it? The host can make you a new one.'}` };
+        return { error: `“${g.name}” is already in this house and that PIN is not right. If that's not you, pick another name. Forgot it? The host can make you a new one.` };
       }
       if (g.temp) {
         own = String(own ?? ''); if (!own) return { choose: true, name: g.name };
@@ -211,14 +234,18 @@ export class HouseRoom extends DurableObject {
       m = this.member(user.sub); fresh = true; this.slots = null;
       if (user.kind !== 'guest') this.ctx.waitUntil(this.env.USERS.get(this.env.USERS.idFromName(user.sub)).addRoom(this.get('code'), user.sub === this.owner() ? 'host' : 'member').catch(() => {}));
     }
+    const q = new URL(request.url).searchParams, tab = (q.get('tab') || '').slice(0, 16), no = +q.get('n') || 0;
+    // the same page has already connected again (this one was slow on the way): it must not throw the newer one out as "another device"
+    if (tab && this.ctx.getWebSockets(user.sub).some(w => { const a = w.deserializeAttachment(); return w.readyState === 1 && a?.tab === tab && a.no > no; })) return reject('stale', '');
     const back = !fresh && !this.online(user.sub) && Date.now() - (m.seen || 0) > AWAY_LONG;
     for (const old of this.ctx.getWebSockets(user.sub)) { this.send(old, { t: 'replaced' }); try { old.close(4000, 'replaced'); } catch {} }
     this.ctx.acceptWebSocket(server, [user.sub]);
     this.sql.exec('UPDATE members SET seen = ? WHERE sub = ?', Date.now(), user.sub);   // also saved when they leave; this one is for a connection that ends without a goodbye
-    server.serializeAttachment({ sub: user.sub, slot: m.slot });
+    server.serializeAttachment({ sub: user.sub, slot: m.slot, tab, no });
     this.send(server, this.welcome(user.sub));
     this.toAll({ t: 'member', m: this.pub(m), fresh, back }, user.sub);
-    for (const t of this.playing(user.sub)) await this.tableChanged(t, T.presence(t, this.gameCtx()) || {});   // back in the middle of a live game
+    for (const t of this.playing(user.sub)) await this.step(t.id, x => T.presence(x, this.gameCtx()) || {});   // back in the middle of a live game
+    await this.schedule();                  // if the alarm ever got lost, the next person to come in sets it again
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -229,7 +256,7 @@ export class HouseRoom extends DurableObject {
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
       giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub), tasks: this.tasksOf(sub),
       music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), now: Date.now(),
-      tables: Object.keys(T.GAMES).map(id => this.table(id)).filter(t => !T.blank(t)).map(t => ({ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined })),
+      tables: Object.keys(T.GAMES).flatMap(id => { try { const t = this.table(id); return T.blank(t) ? [] : [{ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined, talk: T.talkers(t).includes(sub) ? t.talk : undefined }]; } catch (e) { console.error(`table ${id}:`, e); return []; } }),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
   }
   chatView(c) { return { id: c.id, slot: this.slotOf(c.sub), name: c.name, text: c.text, ts: c.ts }; }
@@ -268,6 +295,24 @@ export class HouseRoom extends DurableObject {
   playing(sub) { return Object.keys(T.GAMES).map(id => this.table(id)).filter(t => t.phase === 'playing' && T.isLive(t) && t.players.includes(sub)); }
   gameCtx() { return { now: Date.now(), rng, online: (sub) => this.online(sub) }; }
   tableMsg(t) { return { t: 'table', id: t.id, pub: T.publicView(t, (sub) => this.slotOf(sub), Date.now()) }; }
+  // Every change to a game goes through here. If its rules (or what they show) throw, the table is put back as it was, so nobody is left with half a move.
+  play(id, fn) {
+    const t = this.table(id), was = JSON.stringify(t);
+    try {
+      const r = fn(t);
+      if (r && !r.error) { this.tableMsg(t); for (const sub of t.players) T.privateView(t, sub, Date.now()); }
+      return r;
+    } catch (e) { this.tables[id] = JSON.parse(was); throw e; }
+  }
+  // one table at a time: a broken one must not take the other tables with it
+  async step(id, fn) { try { const r = this.play(id, fn); if (r) await this.tableChanged(this.table(id), r); } catch (e) { console.error(`table ${id}:`, e); } }
+  // a table whose clock step threw: try again shortly, and after three times in a row give the chairs back so that a new round can start
+  broke(id) {
+    const n = (this.fails.get(id) || 0) + 1, t = this.table(id); this.fails.set(id, n);
+    if (n < 3) { t.deadline = Date.now() + 2000; return; }
+    this.fails.delete(id); this.tables[id] = { ...T.newTable(id), seats: t.seats, round: t.round, opts: t.opts };
+    this.saveTable(id); this.toAll(this.tableMsg(this.tables[id])); this.toAll({ t: 'err', text: 'Sorry, that game broke. Please start it again.' });
+  }
   // Save a table and tell everyone; each player also gets their own cards, which nobody else is sent.
   // Live games change all the time: only the people at the table hear about every little thing, and it is saved a moment later.
   async tableChanged(t, r = {}) {
@@ -321,7 +366,7 @@ export class HouseRoom extends DurableObject {
   async leaveTables(sub, except = null) {
     for (const id of Object.keys(T.GAMES)) {
       const t = this.table(id); if (id === except || !(t.seats.includes(sub) || t.players.includes(sub) && t.phase === 'playing')) continue;
-      const r = T.leave(t, sub, this.gameCtx()); await this.tableChanged(t, r);
+      await this.step(id, x => T.leave(x, sub, this.gameCtx()));
     }
   }
 
@@ -336,13 +381,17 @@ export class HouseRoom extends DurableObject {
     // Setting the alarm costs a database write, so it is only moved when it has to go off sooner. One that goes off early just looks again.
     if (this.alarmAt < 0) this.alarmAt = (await this.ctx.storage.getAlarm()) || 0;
     const at2 = times.length ? Math.min(...times) : 0;
-    if (at2 && (!this.alarmAt || at2 < this.alarmAt)) { this.alarmAt = at2; await this.ctx.storage.setAlarm(at2); }
+    // (a time well in the past means an alarm that never ran, for example after it failed too often: set it again)
+    if (at2 && (!this.alarmAt || this.alarmAt < now - 5000 || at2 < this.alarmAt)) { this.alarmAt = Math.max(at2, now); await this.ctx.storage.setAlarm(this.alarmAt); }
   }
   async alarm() {
     this.alarmAt = 0;
     const now = Date.now(), was = this.get('revealDue', 'old');           // 'old': set by the version before the Game Hall, when the alarm was only for the reveal
     if (this.phase() === 'drawn' && (was === 'old' || (+was && now >= +was - 50))) this.reveal();
-    for (const id of Object.keys(T.GAMES)) { const t = this.table(id), r = T.timeout(t, { ...this.gameCtx(), now: now + 50 }); if (r) await this.tableChanged(t, r); }
+    for (const id of Object.keys(T.GAMES)) {
+      try { const r = this.play(id, t => T.timeout(t, { ...this.gameCtx(), now: now + 50 })); if (r) { await this.tableChanged(this.table(id), r); this.fails.delete(id); } }
+      catch (e) { console.error(`table ${id}:`, e); this.broke(id); }
+    }
     await this.schedule();
   }
   reveal() {
@@ -366,7 +415,16 @@ export class HouseRoom extends DurableObject {
     const s = JSON.stringify({ t: 'live', id: t.id, p, a: m.a });
     for (const to of this.crowd(t)) if (to !== sub) for (const ws of this.ctx.getWebSockets(to)) this.send(ws, s);
   }
+  // whatever goes wrong with one message stays with that message: the connection, the house and the other players carry on
   async webSocketMessage(ws, raw) {
+    try { await this.message(ws, raw); }
+    catch (e) {
+      console.error('message:', e);
+      let m; try { m = JSON.parse(raw); } catch {}
+      if (m && m.t !== 'pos' && m.t !== 'live') this.send(ws, m.t === 'table' ? { t: 'tableErr', id: m.id, text: 'That did not work. Try again.' } : { t: 'err', text: 'That did not work. Try again.' });
+    }
+  }
+  async message(ws, raw) {
     const att = ws.deserializeAttachment(); if (!att) return;
     if (typeof raw !== 'string' || raw.length > 8000) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
@@ -420,13 +478,12 @@ export class HouseRoom extends DurableObject {
       case 'table': {                            // the games: sit down, choose options, start, play a move, get up
         const t = this.table(String(m.id)); if (!t) return;
         if (this.limited(sub, 'table', 8, 20)) return;
-        const c = this.gameCtx(); let r;
-        if (m.op === 'sit') { r = T.sit(t, sub); if (!r.error) await this.leaveTables(sub, t.id); }
-        else if (m.op === 'leave') { if (!t.seats.includes(sub) && !(t.phase === 'playing' && t.players.includes(sub))) return; r = T.leave(t, sub, c); }
-        else if (m.op === 'opt') r = T.choose(t, sub, String(m.k), m.v);
-        else if (m.op === 'start') r = T.start(t, sub, c);
-        else if (m.op === 'act') r = T.act(t, sub, m.a, c);
-        else return;
+        const c = this.gameCtx();
+        if (m.op === 'leave' && !t.seats.includes(sub) && !(t.phase === 'playing' && t.players.includes(sub))) return;
+        const rule = { sit: (x) => T.sit(x, sub), leave: (x) => T.leave(x, sub, c), opt: (x) => T.choose(x, sub, String(m.k), m.v), start: (x) => T.start(x, sub, c), act: (x) => T.act(x, sub, m.a, c) };
+        if (!Object.hasOwn(rule, m.op)) return;
+        const r = this.play(t.id, rule[m.op]);
+        if (m.op === 'sit' && !r.error) await this.leaveTables(sub, t.id);
         if (r.error) { this.send(ws, { t: 'tableErr', id: t.id, text: r.error }); return; }
         await this.tableChanged(t, r);
         if (m.op === 'sit') { const x = T.extra(t); if (x) this.send(ws, { t: 'extra', id: t.id, x }); }
@@ -441,6 +498,13 @@ export class HouseRoom extends DurableObject {
         const t = this.table(String(m.id)); if (!t || !t.seats.includes(sub) || t.phase === 'playing') return;
         if (this.limited(sub, 'call', 1 / 15, 2)) return err('You just called everyone. Give them a moment.');
         this.toAll({ t: 'call', slot, id: t.id }, sub); this.send(ws, { t: 'called', id: t.id }); return;
+      }
+      case 'banter': {                           // Vetti Pechu: only the people in this round get it, nobody else in the house
+        const t = this.table(String(m.id)); if (!t) return;
+        if (this.limited(sub, 'banter', 1, 4)) return err('Medhuva, medhuva! One at a time 🙂');
+        const r = T.banter(t, sub, m.text); if (r.error) return err(r.error);
+        for (const who of T.talkers(t)) this.toSub(who, { t: 'banter', id: t.id, round: t.round, line: r.line });
+        if (!this.saving.has(t.id)) this.saving.set(t.id, setTimeout(() => this.saveTable(t.id), 1500)); return;
       }
       case 'emote': {
         if (this.limited(sub, 'say', 2, 4)) return;
@@ -562,6 +626,11 @@ export class HouseRoom extends DurableObject {
         await this.schedule();
         this.toAll({ t: 'room', room: this.roomInfo() }); return;
       }
+      case 'lastSeen': {
+        if (!admin) return; const on = m.on === true;
+        this.set('settings', JSON.stringify(cleanSettings({ lastSeen: on }, this.settings())));
+        this.toAll({ t: 'lastSeen', on, seen: Object.fromEntries(this.members().map(x => [x.slot, this.seenOf(x)])) }); return;
+      }
       case 'draw': {
         if (!admin || phase !== 'lobby') return;
         const subs = this.members().map(x => x.sub);
@@ -621,14 +690,14 @@ export class HouseRoom extends DurableObject {
     const m = this.member(att.sub); if (!m) return;
     if (this.ctx.getWebSockets(att.sub).some(w => w !== ws && w.readyState === 1)) return;
     const p = this.pos.get(att.sub); if (p) this.sql.exec('UPDATE members SET pos = ? WHERE sub = ?', JSON.stringify({ ...p, mv: 0 }), att.sub);
-    this.sql.exec('UPDATE members SET seen = ? WHERE sub = ?', Date.now(), att.sub);          // only for welcoming people back after a long time: nobody is told when somebody was last here
-    this.toAll({ t: 'offline', slot: m.slot }, att.sub);
+    const now = Date.now(); this.sql.exec('UPDATE members SET seen = ? WHERE sub = ?', now, att.sub);          // for welcoming people back after a long time, and for "last seen" if the host has switched that on
+    this.toAll({ t: 'offline', slot: m.slot, seen: this.settings().lastSeen ? now : undefined }, att.sub);
     // someone in the middle of a game gets a short while to come back; anyone else gives up their chair
     for (const id of Object.keys(T.GAMES)) {
       const t = this.table(id), playing = t.phase === 'playing' && t.players.includes(att.sub);
-      if (!playing && t.seats.includes(att.sub)) await this.tableChanged(t, T.leave(t, att.sub, this.gameCtx()));
-      else if (playing && T.isLive(t)) await this.tableChanged(t, T.presence(t, this.gameCtx()) || {});
-      else if (playing && t.players[t.g.turn] === att.sub) { t.deadline = Math.min(t.deadline, Date.now() + T.AWAY_MS); await this.tableChanged(t); }
+      if (!playing && t.seats.includes(att.sub)) await this.step(id, x => T.leave(x, att.sub, this.gameCtx()));
+      else if (playing && T.isLive(t)) await this.step(id, x => T.presence(x, this.gameCtx()) || {});
+      else if (playing && t.players[t.g.turn] === att.sub) await this.step(id, x => { x.deadline = Math.min(x.deadline, Date.now() + T.AWAY_MS); return {}; });
     }
   }
 }

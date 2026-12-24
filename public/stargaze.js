@@ -2,11 +2,11 @@
 // buildDeck() is used twice: for the real deck next to the house, and for the bit of it around you while you look at the sky.
 // The sky is a real one: the winter stars at their true places, looking south late on a December evening. The northern lights (aurora.js) dance in it.
 import * as THREE from 'three';
-import { el } from './ui.js?v=24';
-import { batch, bakeChar, dispose } from './kit3d.js?v=24';
-import { part } from './play/kit.js?v=24';
-import { createAurora } from './aurora.js?v=24';
-import './arch.js?v=24';                                                  // it brings the glass for the railing
+import { el } from './ui.js?v=25';
+import { batch, bakeChar, dispose } from './kit3d.js?v=25';
+import { part } from './play/kit.js?v=25';
+import { createAurora } from './aurora.js?v=25';
+import './arch.js?v=25';                                                  // it brings the glass for the railing
 
 const WOOD = '#9a6a45', PLANK = ['#a8764e', '#9c6c46', '#b07f56', '#a2714a'], DARK = '#4d3223', SNOW = '#f4f8fc', BRASS = '#d9a441', RED = '#c8373b', GREEN = '#2f6b5c', TAU = Math.PI * 2;
 // In the deck's own directions −z is where everybody looks. DOOR = the gap in the railing where the stairs arrive.

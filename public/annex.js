@@ -3,9 +3,9 @@
 // plaza.js calls buildAnnex(…). Whatever would hide the room while you are inside goes into `roof`, which fades away.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { batch, addSkin, hasSkin, GLOW } from './kit3d.js?v=24';
-import { skins } from './surfaces.js?v=24';
-import * as A from './arch.js?v=24';
+import { batch, addSkin, hasSkin, GLOW } from './kit3d.js?v=25';
+import { skins } from './surfaces.js?v=25';
+import * as A from './arch.js?v=25';
 
 const { STEEL, STEEL2, OAK, BRASS, SNOW, WARM, tone, dice } = A, Q = Math.PI / 2, FO = 'Fredoka, sans-serif';
 const RF = { x0: -18.9, x1: -7.1, z0: 10.46, z1: 22.4, y: 3.2, h: 0.42, sky: [-17.0, -9.6, 12.2, 20.2] };                          // the roof of the pavilion and the skylight in it
