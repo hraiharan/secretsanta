@@ -277,7 +277,7 @@ export class HouseRoom extends DurableObject {
     return { t: 'welcome', now: Date.now(), you: { slot: me.slot, name: me.name, admin: sub === this.owner(), guest: me.kind === 'guest', bought: this.bought(sub) },
       room: this.roomInfo(), members: this.members().map(x => this.pub(x)), chat,
       giftee: phase !== 'lobby' ? this.gifteeOf(sub) : null, mail: this.mailFor(sub, draw), drops: this.dropsFor(sub), tasks: this.tasksOf(sub),
-      music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), night: this.games() ? N.view(this.night(), s => this.slotOf(s)) : null, champs: this.champsView(), now: Date.now(),
+      music: this.music(), snowman: this.snowman(sub), wins: this.wins(), gallery: this.gallery(), night: this.games() ? N.view(this.night(), s => this.slotOf(s)) : null, champs: this.champsView(),
       tables: Object.keys(T.GAMES).flatMap(id => { try { const t = this.table(id); return T.blank(t) ? [] : [{ ...this.tableMsg(t), mine: T.privateView(t, sub, Date.now()), x: t.seats.includes(sub) || t.players.includes(sub) ? T.extra(t) : undefined, talk: T.talkers(t).includes(sub) ? t.talk : undefined, call: T.talkers(t).includes(sub) ? this.callList(t.id) : undefined }]; } catch (e) { console.error(`table ${id}:`, e); return []; } }),
       pairs: phase === 'revealed' ? this.publicPairs() : null };
   }
